@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>更好的全息影像 · 对局查看器</title>
+<style>
+  :root{
+    --paper:#fdf8ee; --paper2:#fffdf7; --ink:#4b4038; --ink2:#8a7c6d;
+    --line:#e2d5c2; --tape:#ffe9a8; --gold:#e8a33d;
+    --monster:#f6abab; --elite:#f7c98d; --shop:#a6d5ea; --rest:#a9dcae;
+    --event:#cdb0e8; --ancient:#f6d792; --boss:#eba3a3; --treasure:#f4dda2; --unknown:#d8cfc2;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;color:var(--ink);
+    background-color:var(--paper);
+    background-image:
+      radial-gradient(circle at 12px 12px, rgba(180,160,130,.14) 1.2px, transparent 1.3px),
+      radial-gradient(circle at 0 0, #fff6e4 0%, transparent 60%),
+      radial-gradient(circle at 100% 100%, #f3ecff 0%, transparent 55%);
+    background-size:24px 24px, 100% 100%, 100% 100%;
+    font-family:"Klee One","Hannotate SC","Yuanti SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  header{
+    display:flex;align-items:center;gap:14px;padding:16px 24px;position:sticky;top:0;z-index:5;
+    background:linear-gradient(#fffdf7 70%, rgba(255,253,247,0));
+    border-bottom:2px dashed var(--line);
+  }
+  h1{
+    font-size:17px;margin:0;letter-spacing:1px;position:relative;padding:2px 8px 4px;
+    transform:rotate(-.8deg);
+  }
+  h1::after{
+    content:"";position:absolute;left:-2px;right:-2px;bottom:1px;height:9px;
+    background:var(--tape);border-radius:6px 12px 8px 10px;z-index:-1;transform:rotate(-1.2deg);
+  }
+  .meta{color:var(--ink2);font-size:13px}
+  .meta b{color:#a8621f;font-weight:700}
+  button{
+    background:var(--paper2);color:var(--ink);cursor:pointer;
+    border:2px solid var(--ink);font-family:inherit;font-size:13px;
+    border-radius:22px 26px 24px 28px/26px 22px 28px 24px;
+    padding:7px 16px;box-shadow:3px 3px 0 rgba(75,64,56,.28);
+    transition:transform .12s ease, box-shadow .12s ease;
+  }
+  button:hover{transform:translate(-1px,-1px) rotate(-.6deg);box-shadow:4px 4px 0 rgba(75,64,56,.3)}
+  button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 rgba(75,64,56,.3)}
+  main{display:grid;grid-template-columns:1fr 420px;height:calc(100vh - 66px)}
+  #mapwrap{overflow:auto;padding:22px 28px 60px}
+  #side{
+    overflow:auto;padding:20px 22px 60px;
+    border-left:2px dashed var(--line);
+    background:linear-gradient(180deg, rgba(255,253,247,.9), rgba(255,248,235,.9));
+  }
+  .empty{color:var(--ink2);font-size:13px;line-height:1.9}
+  .hint{color:var(--ink2);font-size:12px;margin-top:8px}
+  .acttitle{
+    display:inline-block;font-size:12px;letter-spacing:2px;color:#8a6b3a;
+    background:var(--tape);padding:2px 12px;margin:2px 0 8px;
+    border-radius:10px 14px 12px 16px/14px 10px 16px 12px;transform:rotate(-.8deg);
+  }
+  svg{display:block;margin-bottom:14px}
+  .edge{stroke:#d9cbb8;stroke-width:2;stroke-dasharray:5 5}
+  .path{stroke:var(--gold);stroke-width:3.2;stroke-dasharray:7 4;opacity:.95}
+  .node{cursor:pointer}
+  .node .ring{fill:none;stroke:rgba(75,64,56,.55);stroke-width:1.6}
+  .node .halo{fill:none;stroke:rgba(232,163,61,.0);stroke-width:6}
+  .node:hover .halo{stroke:rgba(232,163,61,.45)}
+  .sel .halo{stroke:rgba(232,163,61,.85)}
+  .sel .ring{stroke:var(--ink);stroke-width:2.2}
+  h2{font-size:15px;margin:0 0 4px;color:#5b4a37}
+  .sub{color:var(--ink2);font-size:12px;margin-bottom:14px;line-height:1.6}
+  .card{
+    background:var(--paper2);padding:13px 14px 11px;margin-bottom:14px;
+    border:1.6px solid #d8c6ab;
+    border-radius:16px 20px 14px 22px/20px 14px 22px 16px;
+    box-shadow:4px 5px 0 rgba(180,160,130,.2);
+    transform:rotate(-.35deg);
+  }
+  .card:nth-of-type(even){transform:rotate(.45deg)}
+  .kind{
+    display:inline-block;font-size:11px;letter-spacing:1.5px;color:#7c6a53;
+    background:#f6edd9;padding:1px 9px;border-radius:8px;margin-bottom:9px;
+  }
+  .opt{
+    display:flex;align-items:center;gap:8px;padding:6px 9px;font-size:13px;
+    border-radius:10px;border:1.4px dashed transparent;
+  }
+  .opt+.opt{margin-top:2px}
+  .opt.picked{
+    border:1.6px dashed var(--gold);background:rgba(255,225,160,.42);color:#8a5a10;font-weight:700;
+  }
+  .opt.picked::before{content:"✓";color:var(--gold);font-weight:700}
+  .tag{margin-left:auto;font-size:11px;color:var(--ink2);white-space:nowrap}
+  .gold{color:#b5761f;font-weight:700}
+  .pill{
+    display:inline-block;padding:1px 9px;border-radius:99px;font-size:11px;
+    border:1.4px dashed var(--line);color:var(--ink2);margin-left:6px;
+  }
+  .buy{font-size:12px;color:#8a5a10}
+  .state{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+  .state span{
+    font-size:12px;background:#fff6e2;border:1.4px solid #e9d7b6;border-radius:14px 16px 13px 17px/16px 13px 17px 14px;
+    padding:2px 10px;
+  }
+  .state b{color:#a8621f}
+  details.snap{
+    background:var(--paper2);border:1.6px dashed #dccbb0;border-radius:14px 18px 12px 20px/18px 12px 20px 14px;
+    padding:9px 12px;margin-bottom:10px;
+  }
+  details.snap summary{
+    cursor:pointer;font-size:12px;color:#7c6a53;letter-spacing:1px;list-style:none;
+  }
+  details.snap summary::-webkit-details-marker{display:none}
+  details.snap summary::before{content:"✦ ";color:#e0b56a}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;max-height:240px;overflow:auto}
+  .chip{
+    font-size:12px;line-height:1.5;padding:1px 8px;border-radius:10px 12px 9px 13px/12px 9px 13px 10px;
+    background:#f7efdd;border:1.2px solid #e6d8bf;white-space:nowrap;
+  }
+  .chip.relic{background:#fff2d4;border-color:#eedaae}
+  .chip.potion{background:#eef6f7;border-color:#cfe3e6}
+  .chip.empty{background:transparent;border:1.2px dotted #d9cbb8;color:var(--ink2)}
+  .cshare{
+    float:right;margin:-2px -2px 6px 8px;font-size:11px;padding:2px 10px;
+    border:1.4px dashed #d3bfa0;background:#fffaf0;color:#8a6b3a;
+    border-radius:12px 14px 11px 15px/14px 11px 15px 12px;cursor:pointer;font-family:inherit;
+  }
+  .cshare:hover{background:#ffeec2;border-color:var(--gold);color:#a8621f}
+
+
+  code{background:#f6edd9;padding:1px 5px;border-radius:6px;font-size:12px}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#e3d6c1;border-radius:99px}
+  ::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<header>
+  <h1>更好的全息影像 · 对局查看器</h1>
+  <div class="meta" id="meta">等待载入 <b>latest.json</b></div>
+  <div style="flex:1"></div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <button id="load">载入 JSON</button>
+  <button id="share">导出分享页</button>
+</header>
+
+<main>
+  <div id="mapwrap"><div class="empty">把 <code>latest.json</code> 拖进来，或点右上角「载入 JSON」。</div></div>
+  <div id="side"><div class="empty">点地图上的节点，这里会显示那一层的全部备选与选择。</div></div>
+</main>
+
+<script>
+const TYPES = {
+  Monster:["--monster","怪"], Elite:["--elite","精"], Boss:["--boss","王"],
+  Shop:["--shop","店"], RestSite:["--rest","营"], Event:["--event","？"],
+  Ancient:["--ancient","古"], Treasure:["--treasure","宝"], Unknown:["--unknown","☆"]
+};
+const KIND_LABEL = {
+  card_reward:"卡牌奖励 · 三选一", event:"问号事件", ancient:"先古存在",
+  rest_site:"休息处", relic:"遗物", other_reward:"其他奖励"
+};
+
+let run = null, selected = null, current = null;
+
+const $ = s => document.querySelector(s);
+const col = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function pickType(t){
+  const c = TYPES[t] || TYPES.Unknown;
+  return {color:col(c[0]), glyph:c[1]};
+}
+
+function loadJson(text, name){
+  try{
+    run = JSON.parse(text);
+  }catch(e){
+    alert("这不是有效的 JSON：" + e.message);
+    return;
+  }
+  const m = run.meta || {};
+  $("#meta").innerHTML = `种子 <b>${esc(m.seed || "?")}</b> · ${esc(m.character || "")} · 进阶 ${m.ascension ?? 0} · ${(run.floors||[]).length} 层`
+    + (name ? `<span class="pill">${esc(name)}</span>` : "");
+  selected = null;
+  drawMap();
+  $("#side").innerHTML = '<div class="empty">点地图上的节点，这里会显示那一层的全部备选与选择。</div>';
+}
+
+function esc(s){
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function drawMap(){
+  if(!run) return;
+  const nodes = run.map || [];
+  const wrap = $("#mapwrap");
+
+  if(!nodes.length){
+    wrap.innerHTML = '<div class="empty">这份记录里没有地图数据（旧版本记录或地图尚未生成）。</div>';
+    return;
+  }
+
+  const acts = [...new Set(nodes.map(n => n.act))].sort((a,b)=>a-b);
+  const visited = new Map();
+  (run.floors || []).forEach((f,i) => visited.set(`${f.act}:${f.col}:${f.row}`, i+1));
+
+  const CELL = 92, PAD = 62;
+  let html = "";
+  for(const act of acts){
+    const actNodes = nodes.filter(n => n.act === act);
+    const maxRow = Math.max(...actNodes.map(n => n.row), 1);
+    const maxCol = Math.max(...actNodes.map(n => n.col), 1);
+    const W = PAD * 2 + maxCol * CELL;
+    const H = PAD * 2 + maxRow * CELL;
+
+    const key = n => `${n.col},${n.row}`;
+    const byKey = new Map(actNodes.map(n => [key(n), n]));
+    const x = n => PAD + n.col * CELL;
+    const y = n => PAD + (maxRow - n.row) * CELL;
+
+    let edges = "";
+    for(const n of actNodes){
+      for(const c of (n.children || [])){
+        const child = byKey.get(c);
+        if(!child) continue;
+        const isPath = visited.has(`${act}:${n.col}:${n.row}`) && visited.has(`${act}:${child.col}:${child.row}`);
+        edges += `<line class="${isPath ? "path" : "edge"}" x1="${x(n)}" y1="${y(n)}" x2="${x(child)}" y2="${y(child)}"/>`;
+      }
+    }
+
+    let dots = "";
+    for(const n of actNodes){
+      const t = pickType(n.type);
+      const seq = visited.get(`${act}:${n.col}:${n.row}`);
+      const r = seq ? 16 : 11;
+      dots += `<g class="node" data-act="${act}" data-col="${n.col}" data-row="${n.row}">`
+        + `<circle class="halo" cx="${x(n)}" cy="${y(n)}" r="${r+3}"/>`
+        + `<circle cx="${x(n)}" cy="${y(n)}" r="${r}" fill="${t.color}" stroke="rgba(255,255,255,.9)" stroke-width="2"/>`
+        + `<circle class="ring" cx="${x(n)}" cy="${y(n)}" r="${r}"/>`
+        + `<text x="${x(n)}" y="${y(n)+4}" fill="${seq ? "#5b4a37" : "#6d6152"}" font-size="${seq ? 12.5 : 11}" text-anchor="middle" font-weight="700" opacity="${seq ? 1 : .85}">${seq ? seq : esc(t.glyph)}</text>`
+        + `</g>`;
+    }
+
+    html += `<div class="acttitle">第 ${act+1} 幕</div>`
+      + `<svg width="${W}" height="${H}">${edges}${dots}</svg>`;
+  }
+
+  wrap.innerHTML = html;
+  wrap.querySelectorAll(".node").forEach(g => g.addEventListener("click", () => select(
+    +g.dataset.act, +g.dataset.col, +g.dataset.row
+  )));
+}
+
+function select(act, col, row){
+  selected = `${act}:${col}:${row}`;
+  document.querySelectorAll(".node").forEach(g => {
+    g.classList.toggle("sel", `${g.dataset.act}:${g.dataset.col}:${g.dataset.row}` === selected);
+  });
+
+  const floorIdx = (run.floors || []).findIndex(f => f.act === act && f.col === col && f.row === row);
+  const floor = floorIdx >= 0 ? run.floors[floorIdx] : null;
+  const nodeType = (run.map || []).find(n => n.act === act && n.col === col && n.row === row)?.type;
+
+  const side = $("#side");
+  if(!floor){
+    side.innerHTML = `<h2>${esc(nodeType || "节点")}</h2><div class="sub">这一格你没走过，所以没有选择记录。</div>`;
+    return;
+  }
+
+  const floorNo = floor.floor;
+  const allChoices = (run.choices || []).filter(c => c.floor === floorNo);
+  const seen = new Set();
+  const choices = allChoices.filter(c => {
+    const hasOptions = (c.options || []).length > 0;
+    if(!hasOptions && !c.picked) return false;
+    const key = c.kind + "|" + (c.options || []).map(o => o.id || o.title).join(",");
+    if(seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const shops = (run.shops || []).filter(s => s.floor === floorNo);
+
+  let body = `<h2>第 ${floorNo} 层 · ${esc(nodeType || floor.type || "")}</h2>
+    <div class="sub">${esc(floor.roomId || floor.roomType || "")}</div>
+    <div class="state">
+      <span>血 <b>${floor.hp}/${floor.maxHp}</b></span>
+      <span>金 <b>${floor.gold}</b></span>
+      ${(floor.deck||[]).length ? `<span>牌组 <b>${floor.deck.length}</b></span>` : ""}
+      ${(floor.relics||[]).length ? `<span>遗物 <b>${floor.relics.length}</b></span>` : ""}
+      ${(floor.potions||[]).length ? `<span>药水 <b>${floor.potions.length}</b></span>` : ""}
+    </div>`;
+
+  body += renderSnapshot(floor);
+
+  choices.forEach((c, i) => body += renderChoice(c, floor.type, i));
+
+  shops.forEach((s, i) => {
+    body += `<div class="card"><div class="kind">商店货架</div>`
+      + `<button class="cshare" data-k="shop" data-i="${i}">分享这张</button>`;
+    for(const it of (s.stock || [])){
+      body += `<div class="opt">${esc(it.title || it.id)} <span class="tag">${esc(it.kind)} · <span class="gold">${it.price ?? "?"} 金</span></span></div>`;
+    }
+    for(const p of (s.purchases || [])) body += `<div class="opt picked">买了 ${esc(p)}</div>`;
+    body += `<div class="opt" style="border-top:1.4px dashed var(--line);margin-top:6px">金币 ${s.goldIn} → ${s.goldOut}</div></div>`;
+  });
+
+
+  const potions = (run.potions || []).filter(p => p.floor === floorNo);
+  if(potions.length){
+    body += `<div class="card"><div class="kind">药水</div>`;
+    for(const p of potions){
+      const act = {gained:"获得", used:"使用", discarded:"丢弃"}[p.action] || p.action;
+      body += `<div class="opt"><span>${esc(p.title || p.id || "?")}</span>`
+        + `<span class="tag">${esc(act)}${p.target ? " → " + esc(p.target) : ""}</span></div>`;
+    }
+    body += `</div>`;
+  }
+
+  if(!choices.length && !shops.length && !potions.length) body += `<div class="card"><div class="kind">这一层没有选择记录</div><div class="sub" style="margin:0">可能是纯战斗层，或记录器尚未覆盖的环节。</div></div>`;
+
+  side.innerHTML = body;
+
+  current = { floor, nodeType, choices, shops, potions };
+  side.querySelectorAll(".cshare").forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.k, i = +btn.dataset.i;
+      if(k === "choice") shareDecision(current.choices[i]);
+      else if(k === "shop") shareShop(current.shops[i]);
+    };
+  });
+}
+
+function chips(list, cls){
+  if(!list || !list.length) return '<span class="chip empty">空</span>';
+  return list.map(o => `<span class="chip ${cls||""}">${esc(o.title || o.id || "?")}</span>`).join("");
+}
+
+function renderSnapshot(f){
+  const deck = f.deck || [], relics = f.relics || [], potions = f.potions || [];
+  if(!deck.length && !relics.length && !potions.length) return "";
+
+  let html = "";
+  if(deck.length)
+    html += `<details class="snap"><summary>牌组 · ${deck.length} 张</summary><div class="chips">${chips(deck)}</div></details>`;
+  if(relics.length)
+    html += `<details class="snap" open><summary>遗物 · ${relics.length} 件</summary><div class="chips">${chips(relics,"relic")}</div></details>`;
+  if(potions.length)
+    html += `<details class="snap" open><summary>药水 · ${potions.length} 瓶</summary><div class="chips">${chips(potions,"potion")}</div></details>`;
+  return html;
+}
+
+function renderChoice(c, floorType, idx){
+  let label = KIND_LABEL[c.kind] || c.kind;
+  if(c.kind === "event" && floorType === "Ancient") label = "先古存在 · 选项";
+  const opts = c.options || [];
+  let html = `<div class="card"><div class="kind">${esc(label)}</div>`
+    + `<button class="cshare" data-k="choice" data-i="${idx}">分享这张</button>`;
+
+  if(!opts.length){
+    html += `<div class="sub" style="margin:0">没有读到备选项${c.note ? "（" + esc(c.note) + "）" : ""}</div>`;
+  }
+
+  for(const o of opts){
+    const picked = c.picked != null && (o.id === c.picked || o.title === c.picked
+      || (c.kind === "rest_site" && (c.picked === "rest" && o.id === "HEAL" || c.picked === "rest_site" && o.id === "HEAL"
+          || c.picked === "smith" && o.id === "SMITH")));
+    html += `<div class="opt ${picked ? "picked" : ""}">`
+      + `<span>${esc(o.title || o.id || "?")}</span>`
+      + `<span class="tag">${esc(o.id || "")}${picked ? " · 已选" : ""}</span></div>`;
+  }
+
+  html += `</div>`;
+  return html;
+}
+
+// ---------- 单次抉择分享图 ----------
+
+const CHAR_CN = {
+  IRONCLAD:"铁甲战士", SILENT:"静默猎手", DEFECT:"故障机器人", WATCHER:"观者",
+  FOOL:"愚者", REGENT:"摄政", NECROBINDER:"缚骨者"
+};
+const SW = 1080, SH = 1350;
+const FONT = (px, w = 700) => `${w} ${px}px "Microsoft YaHei","PingFang SC",sans-serif`;
+
+function charName(id){
+  const k = String(id || "").replace(/^CHARACTER\./, "");
+  return CHAR_CN[k] || k || "?";
+}
+
+function isPicked(c, o){
+  if(c.picked == null) return false;
+  if(o.id === c.picked || o.title === c.picked) return true;
+  if(c.kind === "rest_site")
+    return (c.picked === "rest" && o.id === "HEAL") || (c.picked === "rest_site" && o.id === "HEAL")
+        || (c.picked === "smith" && o.id === "SMITH");
+  return false;
+}
+
+function shareDecision(c){
+  if(!current) return;
+  const f = current.floor, m = run.meta || {};
+  const label = (c.kind === "event" && f.type === "Ancient") ? "先古存在" : (KIND_LABEL[c.kind] || c.kind);
+  drawShare({
+    kicker: "一次抉择",
+    title: `第 ${f.floor} 层 · ${label}`,
+    meta: `${charName(m.character)} · ${m.ascension ? "进阶 " + m.ascension : "普通"} · 第 ${f.act + 1} 幕 · ${f.roomId || f.roomType || ""}`,
+    floor: f,
+    section: "备选与选择",
+    options: (c.options || []).map(o => ({
+      title: o.title || o.id || "?", id: o.id, picked: isPicked(c, o)
+    }))
+  });
+}
+
+function shareShop(s){
+  if(!current) return;
+  const f = current.floor, m = run.meta || {};
+  const bought = new Set((s.purchases || []).map(p => String(p).split(" ")[0]));
+  const kindCn = { card:"卡牌", relic:"遗物", potion:"药水", card_removal:"删牌" };
+  drawShare({
+    kicker: "一次抉择",
+    title: `第 ${f.floor} 层 · 商店`,
+    meta: `${charName(m.character)} · ${m.ascension ? "进阶 " + m.ascension : "普通"} · 第 ${f.act + 1} 幕 · 金币 ${s.goldIn} → ${s.goldOut}`,
+    floor: f,
+    section: "货架与购买",
+    compact: true,
+    options: (s.stock || []).map(it => ({
+      title: (kindCn[it.kind] || it.kind) + " · " + (it.title || it.id),
+      id: it.price != null ? it.price + " 金" : null,
+      picked: bought.has(String(it.id))
+    }))
+  });
+}
+
+function drawMiniMap(ctx, x, y, w, h, f){
+  const nodes = (run.map || []).filter(n => n.act === f.act);
+  if(!nodes.length || f.col == null || f.col < 0) return;
+
+  const path = new Set(), seq = new Map();
+  (run.floors || []).forEach(fl => {
+    if(fl.act === f.act && fl.col >= 0 && fl.floor <= f.floor){ path.add(`${fl.col},${fl.row}`); seq.set(`${fl.col},${fl.row}`, fl.floor); }
+  });
+
+  const round = (cx, cy, cw, ch, r) => {
+    ctx.beginPath();
+    ctx.moveTo(cx + r, cy);
+    ctx.lineTo(cx + cw - r, cy); ctx.quadraticCurveTo(cx + cw, cy, cx + cw, cy + r);
+    ctx.lineTo(cx + cw, cy + ch - r); ctx.quadraticCurveTo(cx + cw, cy + ch, cx + cw - r, cy + ch);
+    ctx.lineTo(cx + r, cy + ch); ctx.quadraticCurveTo(cx, cy + ch, cx, cy + ch - r);
+    ctx.lineTo(cx, cy + r); ctx.quadraticCurveTo(cx, cy, cx + r, cy);
+    ctx.closePath();
+  };
+  const label = (t, tx, ty, px, color, weight = 600) => {
+    ctx.font = FONT(px, weight); ctx.fillStyle = color; ctx.fillText(t, tx, ty);
+  };
+
+  ctx.fillStyle = "#fffdf7"; round(x, y, w, h, 20); ctx.fill();
+  ctx.strokeStyle = "#e6d8bf"; ctx.lineWidth = 1.6; ctx.stroke();
+
+  label("本幕路线", x + 20, y + 38, 20, "#7c6a53", 700);
+  label(`第 ${f.act + 1} 幕`, x + w - 80, y + 38, 18, "#b09a7c", 600);
+
+  const maxRow = Math.max(...nodes.map(n => n.row), 1);
+  const maxCol = Math.max(...nodes.map(n => n.col), 1);
+  const left = x + 22, top = y + 62;
+  const sw = w - 44, sh = h - 108;
+  const sx = maxCol ? sw / maxCol : 0;
+  const sy = Math.min(maxRow ? sh / maxRow : 0, 58);
+  const yoff = top + Math.max(0, (sh - maxRow * sy) / 2);
+  const px = n => left + n.col * sx;
+  const py = n => yoff + (maxRow - n.row) * sy;
+
+  const palette = {
+    RestSite:"#ef8b7c",   // 火堆 · 红
+    Elite:"#b58ad6",      // 精英 · 紫
+    Event:"#f2c94c",      // 问号 · 黄
+    Unknown:"#f2c94c",    // 问号 · 黄（地图里就是 Unknown）
+    Shop:"#8fd3a1",       // 商店 · 绿
+    Treasure:"#8fc4e8",   // 宝箱 · 蓝
+    Monster:"#cbbba4",    // 普通怪 · 沙
+    Boss:"#a1785f",       // Boss · 褐
+    Ancient:"#e8b46a"     // 先古 · 铜
+  };
+
+  for(const n of nodes){
+    const nx = px(n), ny = py(n);
+    for(const c of (n.children || [])){
+      const child = nodes.find(m => `${m.col},${m.row}` === c);
+      if(!child) continue;
+      const on = path.has(`${n.col},${n.row}`) && path.has(`${child.col},${child.row}`);
+      ctx.strokeStyle = on ? "#e8a33d" : "#e3d8c4";
+      ctx.lineWidth = on ? 2.6 : 1.2;
+      ctx.setLineDash(on ? [5, 4] : [3, 5]);
+      ctx.beginPath(); ctx.moveTo(nx, ny); ctx.lineTo(px(child), py(child)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  for(const n of nodes){
+    const nx = px(n), ny = py(n);
+    const visited = path.has(`${n.col},${n.row}`);
+    const isNow = n.col === f.col && n.row === f.row;
+    const r = isNow ? 13 : visited ? 10 : 8;
+    ctx.beginPath(); ctx.arc(nx, ny, r, 0, 7);
+    ctx.globalAlpha = visited ? 1 : 0.82;
+    ctx.fillStyle = palette[n.type] || "#e8dcc8";
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = isNow ? "#4b4038" : "rgba(255,255,255,.95)";
+    ctx.lineWidth = isNow ? 2.6 : 1.8;
+    ctx.stroke();
+    if(isNow){
+      ctx.beginPath(); ctx.arc(nx, ny, r + 5, 0, 7);
+      ctx.strokeStyle = "#e8a33d"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = FONT(13, 800); ctx.fillStyle = "#5b4a37";
+      ctx.textAlign = "center"; ctx.fillText(String(seq.get(`${n.col},${n.row}`) ?? ""), nx, ny + 5);
+      ctx.textAlign = "left";
+    } else if(visited){
+      ctx.font = FONT(12, 700); ctx.fillStyle = "rgba(90,74,55,.75)";
+      ctx.textAlign = "center"; ctx.fillText(String(seq.get(`${n.col},${n.row}`) ?? ""), nx, ny + 4);
+      ctx.textAlign = "left";
+    }
+  }
+
+  label("金色虚线 = 你已走过的路线", x + 20, y + h - 20, 17, "#b09a7c", 600);
+}
+
+function drawShare(p){
+  const cv = document.createElement("canvas");
+  cv.width = SW; cv.height = SH;
+  const ctx = cv.getContext("2d");
+  const X = 64, FULLW = SW - 128, MAPW = 268;
+  const W = FULLW - MAPW - 42;
+
+  const round = (x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  };
+  const text = (t, x, y, px, color, weight = 700, maxW) => {
+    let s = px;
+    ctx.font = FONT(s, weight);
+    if(maxW){ while(s > 13 && ctx.measureText(t).width > maxW){ s -= 1; ctx.font = FONT(s, weight); } }
+    ctx.fillStyle = color;
+    ctx.fillText(t, x, y);
+  };
+
+  ctx.fillStyle = "#fdf8ee"; ctx.fillRect(0, 0, SW, SH);
+  ctx.fillStyle = "rgba(180,160,130,.16)";
+  for(let y = 18; y < SH; y += 26) for(let x = 18; x < SW; x += 26){
+    ctx.beginPath(); ctx.arc(x, y, 1.4, 0, 7); ctx.fill();
+  }
+  let gr = ctx.createRadialGradient(0, 0, 40, 0, 0, 420);
+  gr.addColorStop(0, "rgba(255,236,200,.75)"); gr.addColorStop(1, "rgba(255,236,200,0)");
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, SW, 420);
+  gr = ctx.createRadialGradient(SW, SH, 40, SW, SH, 460);
+  gr.addColorStop(0, "rgba(240,232,255,.7)"); gr.addColorStop(1, "rgba(240,232,255,0)");
+  ctx.fillStyle = gr; ctx.fillRect(0, SH - 460, SW, 460);
+
+  ctx.fillStyle = "#fdf6e8"; round(X - 24, 36, W + 48, 1184, 24); ctx.fill();
+  ctx.strokeStyle = "#eadcc6"; ctx.lineWidth = 1.6; ctx.stroke();
+
+  ctx.save();
+  ctx.translate(X - 6, 56); ctx.rotate(-0.02);
+  ctx.fillStyle = "#ffe9a8"; round(0, 0, 250, 40, 12); ctx.fill();
+  ctx.restore();
+  text("更好的全息影像", X + 12, 84, 24, "#7c6a53", 700);
+  text(p.kicker || "一次抉择", X + 300, 84, 22, "#b09a7c", 600);
+
+  text(p.title, X, 176, 46, "#4b4038", 800, FULLW);
+  text(p.meta, X, 222, 25, "#8a7c6d", 600, FULLW);
+
+  ctx.strokeStyle = "#e2d5c2"; ctx.lineWidth = 2; ctx.setLineDash([9, 9]);
+  ctx.beginPath(); ctx.moveTo(X - 8, 252); ctx.lineTo(X + W + 8, 252); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const f = p.floor || {};
+  const pills = [
+    `血 ${f.hp ?? "?"}/${f.maxHp ?? "?"}`,
+    `金 ${f.gold ?? "?"}`,
+    (f.deck || []).length ? `牌组 ${f.deck.length} 张` : null,
+    (f.relics || []).length ? `遗物 ${f.relics.length}` : null,
+    (f.potions || []).length ? `药水 ${f.potions.length}` : null
+  ].filter(Boolean).join("    ");
+  if(pills) text(pills, X, 300, 26, "#a8621f", 700, W);
+
+  let y = 336;
+  const group = items => {
+    const order = [], map = new Map();
+    for(const it of items || []){
+      const t = it.title || it.id || "?";
+      if(!map.has(t)){ map.set(t, 0); order.push(t); }
+      map.set(t, map.get(t) + 1);
+    }
+    return order.map(t => ({ title: map.get(t) > 1 ? `${t} ×${map.get(t)}` : t }));
+  };
+  const chipRow = (label, items, maxLines) => {
+    if(!items || !items.length) return;
+    text(label, X, y + 4, 21, "#b09a7c", 600);
+    y += 26;
+    ctx.font = FONT(22, 600);
+    let cx = X, lines = 1;
+    for(const it of group(items)){
+      const t = it.title || it.id || "?";
+      const w = ctx.measureText(t).width + 28;
+      if(cx + w > X + W){
+        if(lines >= maxLines){ text("…", X + W - 22, y + 27, 22, "#b09a7c", 600); y += 44; return; }
+        cx = X; y += 44; lines++;
+      }
+      ctx.fillStyle = "#f7efdd";
+      round(cx, y, w, 38, 12); ctx.fill();
+      ctx.strokeStyle = "#e6d8bf"; ctx.lineWidth = 1.4; ctx.stroke();
+      text(t, cx + 14, y + 27, 22, "#5b4a37", 600);
+      cx += w + 10;
+    }
+    y += 56;
+  };
+  chipRow("当时的牌组", (f.deck || []).slice(0, 60), 3);
+  chipRow("遗物", f.relics || [], 2);
+  chipRow("药水", f.potions || [], 2);
+  if(!(f.deck || []).length && !(f.relics || []).length){
+    text("（这一局录制于早期版本，没有每层状态快照）", X, y + 8, 21, "#b09a7c", 600, W);
+    y += 46;
+  }
+
+  drawMiniMap(ctx, X + W + 44, 36, MAPW, 1184, f);
+
+  if(p.section){
+    const ty = Math.max(y + 26, 505);
+    text(p.section, X, ty, 24, "#7c6a53", 700);
+    ctx.strokeStyle = "#e2d5c2"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 7]);
+    ctx.beginPath(); ctx.moveTo(X, ty + 14); ctx.lineTo(X + W, ty + 14); ctx.stroke();
+    ctx.setLineDash([]);
+    y = ty + 46;
+  }
+
+  const opts = p.options || [];
+  let oy = y, cut = 0;
+  let rowH;
+  if(p.compact){
+    rowH = opts.length > 6 ? 62 : 76;
+  } else {
+    const hasPick = opts.some(o => o.picked);
+    const avail = 1130 - y - (hasPick ? 96 : 0);
+    rowH = Math.min(170, Math.max(76, Math.floor(avail / Math.max(opts.length, 1))));
+  }
+  for(let i = 0; i < opts.length; i++){
+    const o = opts[i];
+    if(oy > 1130){ cut = opts.length - i; break; }
+    ctx.fillStyle = o.picked ? "rgba(255,225,160,.6)" : "#fffdf7";
+    round(X, oy, W, rowH - 12, 16); ctx.fill();
+    ctx.strokeStyle = o.picked ? "#e8a33d" : "#e6d8bf";
+    ctx.lineWidth = o.picked ? 2.6 : 1.8;
+    ctx.stroke();
+
+    const midY = oy + (rowH - 12) / 2 + 12;
+    let tx = X + 30;
+    if(o.picked){ text("✓", tx, midY - 8, 32, "#e8a33d", 800); tx += 44; }
+    const reserve = (o.picked ? 130 : 28) + (o.id ? 20 : 0);
+    text(o.title, tx, midY, p.compact ? 25 : 32,
+         o.picked ? "#8a5a10" : "#5b4a37", o.picked ? 800 : 600, W - (tx - X) - reserve);
+    if(o.id){
+      ctx.font = FONT(19, 600);
+      const wid = ctx.measureText(o.id).width;
+      text(o.id, X + W - 26 - wid - (o.picked ? 76 : 0), midY, 19, "#b6a892", 600);
+    }
+    if(o.picked) text("已选", X + W - 84, midY, 22, "#a8621f", 700);
+    oy += rowH;
+  }
+  if(!opts.length){
+    ctx.fillStyle = "#fffdf7"; round(X, oy, W, 70, 16); ctx.fill();
+    text("这份记录里没有读到备选项", X + 26, oy + 46, 24, "#8a7c6d", 600);
+  } else if(cut > 0){
+    text(`…另有 ${cut} 项未显示`, X, oy + 34, 22, "#b09a7c", 600);
+  }
+
+  const pickedOne = opts.find(o => o.picked);
+  if(pickedOne && oy < 1140){
+    const sy = oy + 6;
+    ctx.save(); ctx.translate(X, sy); ctx.rotate(-0.006);
+    ctx.fillStyle = "#ffe9a8"; round(0, 0, W, 72, 18); ctx.fill();
+    ctx.restore();
+    text("→", X + 26, sy + 48, 28, "#a8621f", 800);
+    text(`这一次选了「${pickedOne.title}」`, X + 66, sy + 48, 30, "#8a5a10", 800, W - 110);
+  }
+
+  ctx.strokeStyle = "#e2d5c2"; ctx.lineWidth = 2; ctx.setLineDash([9, 9]);
+  ctx.beginPath(); ctx.moveTo(X, 1250); ctx.lineTo(X + FULLW, 1250); ctx.stroke();
+  ctx.setLineDash([]);
+  const m = run.meta || {};
+  text(`种子 ${m.seed || "?"} · 第 ${f.floor ?? "?"} 层 · 由 mod「更好的全息影像」记录`,
+       X + 150, 1296, 22, "#a99a86", 600, FULLW - 160);
+
+  const name = `抉择-${m.seed || "run"}-第${f.floor ?? 0}层${p.compact ? "-商店" : ""}.png`;
+  cv.toBlob(blob => {
+    if(!blob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    if(navigator.clipboard && window.ClipboardItem){
+      navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]).catch(() => {});
+    }
+  }, "image/png");
+}
+
+$("#load").addEventListener("click", () => $("#file").click());
+$("#file").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = () => loadJson(r.result, f.name);
+  r.readAsText(f);
+});
+
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = () => loadJson(r.result, f.name);
+  r.readAsText(f);
+});
+
+$("#share").addEventListener("click", () => {
+  if(!run){ alert("先载入一份 JSON"); return; }
+  const clone = document.documentElement.cloneNode(true);
+  const tag = document.createElement("script");
+  tag.type = "application/json";
+  tag.id = "run-data";
+  tag.textContent = JSON.stringify(run);
+  clone.querySelector("body").appendChild(tag);
+
+  const html = "<!DOCTYPE html>\n" + clone.outerHTML;
+  const blob = new Blob([html], {type:"text/html"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `对局-${run.meta?.seed || "run"}.html`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+(function autoload(){
+  const tag = document.getElementById("run-data");
+  if(tag){
+    const box = document.createElement("div");
+    document.body.appendChild(box);
+    loadJson(tag.textContent, "分享页");
+  }
+})();
+
+/* ===== 游戏内导出模式：外部注入 window.SHARE_DATA = {focus:{floor,kind}, run:{...}} ===== */
+function autoShare(){
+  const raw = window.SHARE_DATA;
+  if(!raw) return;
+  try{
+    const d = typeof raw === "string" ? JSON.parse(raw) : raw;
+    loadJson(JSON.stringify(d.run), "游戏内导出");
+    const f = (run.floors || []).find(x => x.floor === d.focus.floor);
+    if(f) select(f.act, f.col, f.row);
+
+    HTMLCanvasElement.prototype.toBlob = function(){
+      document.body.innerHTML = "";
+      document.body.style.cssText = "margin:0;background:#f7f0e2;display:flex;justify-content:center";
+      this.style.width = "1080px";
+      this.style.height = "1350px";
+      this.style.display = "block";
+      document.body.appendChild(this);
+      document.title = "SHARE-READY";
+    };
+
+    const btns = document.querySelectorAll(".cshare");
+    if(btns.length) btns[btns.length - 1].click();
+    else document.title = "SHARE-EMPTY";
+  }catch(e){
+    document.title = "SHARE-ERROR " + (e && e.message ? e.message : e);
+  }
+}
+window.addEventListener("load", () => {
+  if(window.SHARE_DATA){ setTimeout(autoShare, 80); return; }
+  let tries = 0;
+  const iv = setInterval(() => {
+    if(window.SHARE_DATA){ clearInterval(iv); setTimeout(autoShare, 50); }
+    else if(++tries > 60) clearInterval(iv);
+  }, 50);
+});
+</script>
+</body>
+</html>

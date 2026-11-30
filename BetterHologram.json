@@ -1,0 +1,12 @@
+{
+  "id": "BetterHologram",
+  "name": "更好的全息影像",
+  "author": "易知地虹夏",
+  "description": "把每层面对的选择完整记录下来：卡牌三选一、问号事件、先古遗物、休息处、商店货架与购买，导出为可分享的 JSON，用于复盘和讨论对局。",
+  "version": "v0.1.0",
+  "has_pck": false,
+  "has_dll": true,
+  "min_game_version": "0.107.1",
+  "dependencies": [],
+  "affects_gameplay": false
+}

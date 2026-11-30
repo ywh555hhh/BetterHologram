@@ -1,0 +1,12 @@
+# build output
+bin/
+obj/
+*.dll
+*.pdb
+*.log
+
+# local / machine specific
+.idea/
+.vs/
+.vscode/
+*.user
