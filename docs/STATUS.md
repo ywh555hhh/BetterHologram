@@ -34,13 +34,13 @@
 ## 3. 怎么验证一次（按顺序，全是离线的）
 
 ```bash
-dotnet build -c Release             # 先构建：第 5 道门要加载已构建的 dll
-node tools/check-all.mjs            # 6 道门：数据判据 / viewer 契约 / 分享卡预算 / 分类 / 不变量 / 归因回归
-node tools/check-all.mjs --full     # 8 道门：外加两个检查器的自测
+dotnet build -c Release             # 先构建：第 6 道门要加载已构建的 dll
+node tools/check-all.mjs            # 8 道门：判据 / viewer 契约 / 卡片预算 / 文档指标 / 分类 / 不变量 / 归因自测 / 归因回归
+node tools/check-all.mjs --full     # 10 道门：外加两个检查器的自测
 node tools/dump-hooks.mjs           # 重生成 Hook 全集（需要游戏目录里的 sts2.dll）
 ```
 
-当前 `check-all` 应在 **6/6 绿**；`--full` **8/8 绿**（归因门需要本机有跑局数据，无数据时显示 SKIP）。
+当前 `check-all` 应在 **8/8 绿**；`--full` **10/10 绿**（归因门需要本机有跑局数据；数据集变了会显示 SKIP，那是正确行为）。
 
 逐项含义：
 
@@ -49,7 +49,9 @@ node tools/dump-hooks.mjs           # 重生成 Hook 全集（需要游戏目录
 - `tools/check-card-budget.mjs` —— `docs/CARD-BUDGET.md` 的 6 条排版约束。
 - `tools/dump-hooks.mjs` —— 反射 `sts2.dll`（临时工程，不进 mod）导出 158 个 Hook 方法。
 - `tools/classify-decisions.mjs` —— 决策点 vs `granted` 的分类判据（`SPEC.md` §5.1 口径）。
-- `tools/analyze-chosenkey.mjs` —— viewer 归因回归门：改后命中不倒退、无信号源不被减少。
+- `tools/analyze-chosenkey.mjs` —— viewer 归因回归门：命中不倒退、无信号源不被减少、R2-moment 不增加。
+
+接手请先读 [`docs/BH-REVIEW-GUIDE.md`](BH-REVIEW-GUIDE.md)（五分钟上手、先看哪三处、哪些别当 bug 报）。
 - `tools/test-decision-invariants.mjs` —— `Decision` 聚合根的三条不变量（需要先 build）。
 
 ## 4. 需要进游戏才知道的事
