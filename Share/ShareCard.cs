@@ -112,7 +112,7 @@ public partial class ShareCard : Control
         var oy = top;
 
         if (d.Options.Count > shown)
-            Text($"另有 {d.Options.Count - shown} 项未画出", X + W, sectionY, 17, Label, Align.Right, 240);
+            Text($"另有 {d.Options.Count - shown} 项未画出", X + W, sectionY, 18, Label, Align.Right, 240);
 
         if (d.Options.Count == 0)
         {
@@ -136,7 +136,7 @@ public partial class ShareCard : Control
                 Text("√", tx, baseline - 2, 26, Gold);
                 tx += 40;
             }
-            Text(Fit(o.Title, W - (tx - X) - 210), tx, baseline, 30, o.Picked ? new Color("8a5a10") : ChipInk);
+            Text(Fit(o.Title, W - (tx - X) - 300, 30), tx, baseline, 30, o.Picked ? new Color("8a5a10") : ChipInk);
 
             if (o.Id != null)
                 Text(o.Id, X + W - 28 - (o.Picked ? 92 : 0), baseline, 18, new Color("b6a892"), Align.Right, 260);
@@ -155,7 +155,7 @@ public partial class ShareCard : Control
         {
             Box(X, oy + 6, W, 68, Tape, 18);
             Text("→", X + 24, oy + 52, 26, Warm);
-            Text(Fit("这一次选了「" + d.PickedTitle + "」", W - 100), X + 62, oy + 52, 28, new Color("8a5a10"));
+            Text(Fit("这一次选了「" + d.PickedTitle + "」", W - 100, 28), X + 62, oy + 52, 28, new Color("8a5a10"));
         }
 
         Dashed(X - 8, 1250, X + W + 8 + 268 + 10, 1250);
@@ -169,7 +169,7 @@ public partial class ShareCard : Control
 
         DrawMap(d, X + W + 44, MAPW);
 
-        Text("金色虚线 = 你已走过的路线", X + W + 64, 1196, 17, Label);
+        Text("金色虚线 = 你已走过的路线", X + W + 64, 1196, 18, Label);
     }
 
     private void DrawMap(ShareCardData d, float cardX, float cardW)
@@ -230,10 +230,12 @@ public partial class ShareCard : Control
             {
                 DrawArc(p, r + 5, 0, Mathf.Tau, 28, Gold, 2f, true);
                 var num = d.VisitedFloor.TryGetValue($"{n.Col},{n.Row}", out var fl) ? fl.ToString() : "";
+                // card-budget-exempt: CB2 层号居中画在当前节点圆内（r=13，直径 26），18px 两位数约 20-22px 会触到 2.6px 白描边
                 Text(num, p.X - 20, p.Y + 5, 13, ChipInk, Align.Center, 40);
             }
             else if (visited && d.VisitedFloor.TryGetValue($"{n.Col},{n.Row}", out var fl2))
             {
+                // card-budget-exempt: CB2 已访问节点 r=10（直径 20），18px 两位数会溢出圆外
                 Text(fl2.ToString(), p.X - 20, p.Y + 4, 12, new Color(ChipInk.R, ChipInk.G, ChipInk.B, 0.8f), Align.Center, 40);
             }
         }
@@ -274,11 +276,11 @@ public partial class ShareCard : Control
         return y + 50;
     }
 
-    private string Fit(string text, float maxWidth)
+    private string Fit(string text, float maxWidth, int size)
     {
-        if (F.GetStringSize(text, fontSize: 30).X <= maxWidth) return text;
+        if (F.GetStringSize(text, fontSize: size).X <= maxWidth) return text;
         var t = text;
-        while (t.Length > 1 && F.GetStringSize(t + "…", fontSize: 30).X > maxWidth)
+        while (t.Length > 1 && F.GetStringSize(t + "…", fontSize: size).X > maxWidth)
             t = t[..^1];
         return t + "…";
     }

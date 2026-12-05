@@ -55,13 +55,25 @@ function exporterSize(src) {
 /** 所有 Text(...) 调用的字号（第 4 个参数） */
 function fontSizes(cardSrc) {
   const out = [];
-  // 按行扫描 Text( ... )，取顶层逗号分隔的第 4 个参数
-  for (const line of cardSrc.split('\n')) {
+  // 注意：仓库是 CRLF 检出，必须按 \r?\n 切行，否则行尾 \r 会让 (.*)$ 失配。
+  const lines = cardSrc.split(/\r?\n/);
+  // 按行扫描 Text( ... )，取顶层逗号分隔的第 4 个参数。
+  // 支持行级豁免：紧邻上一行的 `// card-budget-exempt: <规则号> <理由>`。
+  // 豁免必须写明几何/语义理由，且会在输出里逐条列出（留痕，不是隐藏）。
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
     const idx = line.indexOf('Text(');
     if (idx < 0) continue;
     // 排除 private void Text( 定义
     if (/private\s+void\s+Text\s*\(/.test(line)) continue;
     if (/DrawString/.test(line)) continue;
+
+    let exemptRule = null, exemptReason = null;
+    for (let back = li - 1; back >= Math.max(0, li - 2); back--) {
+      const m = lines[back].match(/card-budget-exempt:\s*(CB\d+)\s*(.*)$/);
+      if (m) { exemptRule = m[1]; exemptReason = (m[2] || '').replace(/^[-–—:\s]+/, '').trim(); break; }
+      if (lines[back].trim() !== '' && !lines[back].trim().startsWith('//')) break;
+    }
     const start = idx + 5;
     let depth = 1, i = start, args = [], cur = '';
     let inStr = false, quote = '';
@@ -81,27 +93,56 @@ function fontSizes(cardSrc) {
     if (args.length < 4) continue;
     const sizeArg = args[3].trim();
     const num = Number(sizeArg);
-    if (Number.isFinite(num)) out.push({ size: num, line: line.trim().slice(0, 90) });
+    if (Number.isFinite(num)) {
+      out.push({ size: num, line: line.trim().slice(0, 90), exemptRule, exemptReason });
+    }
   }
   return out;
 }
 
-/** Fit 函数体 + 所有调用点 */
+/** 括号配平地取一次函数调用的顶层参数 */
+function parseCall(line, name) {
+  const at = line.indexOf(name + '(');
+  if (at < 0) return null;
+  let i = at + name.length + 1, depth = 1, args = [], cur = '';
+  let inStr = false, quote = '';
+  for (; i < line.length && depth > 0; i++) {
+    const c = line[i];
+    if (inStr) {
+      if (c === '\\') { cur += c + (line[++i] ?? ''); continue; }
+      if (c === quote) inStr = false;
+      cur += c; continue;
+    }
+    if (c === '"' || c === "'") { inStr = true; quote = c; cur += c; continue; }
+    if (c === '(') depth++;
+    if (c === ')') { depth--; if (depth === 0) { args.push(cur); break; } }
+    if (c === ',' && depth === 1) { args.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  return args.map((a) => a.trim());
+}
+
+/** Fit 函数体 + 所有调用点 + 名字右侧余量 */
 function fitInfo(cardSrc) {
   const def = cardSrc.match(/private\s+string\s+Fit\s*\(([^)]*)\)\s*\{([\s\S]*?)\n\s{4}\}/);
   const hardcoded = def ? [...def[2].matchAll(/fontSize\s*:\s*(\d+(?:\.\d+)?)/g)].map((x) => Number(x[1])) : [];
-  const calls = [...cardSrc.matchAll(/Fit\(([^;]*?)\)\s*,\s*[A-Za-z_][\w.]*\s*,\s*([\d.]+)\s*,/g)]
-    .map((x) => ({ size: Number(x[2]), snippet: x[0].slice(0, 100) }));
-  // 兜底：直接抓 Fit( 调用的最后一个数字参数（同行）
-  if (calls.length === 0) {
-    for (const line of cardSrc.split('\n')) {
-      const m = line.match(/Text\(\s*Fit\([^)]*\)[^,]*,[^,]*,[^,]*,\s*(\d+)/);
-      if (m) calls.push({ size: Number(m[1]), snippet: line.trim().slice(0, 100) });
+  const takesSize = def ? /,\s*int\s+size\b|int\s+size\s*[,)]/.test(def[1]) : false;
+
+  const calls = [];
+  for (const line of cardSrc.split(/\r?\n/)) {
+    if (!line.includes('Fit(') || !line.includes('Text(')) continue;
+    const fitArgs = parseCall(line, 'Fit');
+    const textArgs = parseCall(line, 'Text');
+    if (!fitArgs || !textArgs || textArgs.length < 4) continue;
+    const fitSize = Number(fitArgs[2]);
+    const textSize = Number(textArgs[3]);
+    if (Number.isFinite(fitSize) || Number.isFinite(textSize)) {
+      calls.push({ fitSize: Number.isFinite(fitSize) ? fitSize : null, textSize: Number.isFinite(textSize) ? textSize : null });
     }
   }
-  // Fit(o.Title, W - … - N)
+
   const margin = cardSrc.match(/Fit\(\s*o\.Title\s*,\s*W\s*-\s*\(tx\s*-\s*X\)\s*-\s*(\d+)/);
-  return { exists: !!def, hardcoded, calls, margin: margin ? Number(margin[1]) : null };
+  return { exists: !!def, hardcoded, takesSize, calls, margin: margin ? Number(margin[1]) : null };
 }
 
 /** 是否在 HP/Gold 渲染路径上用 0 兜底 */
@@ -149,23 +190,31 @@ function runChecks(budget, sources) {
     `ShareCard=${cardCanvas ? `${cardCanvas.width}x${cardCanvas.height}` : '未找到'}，` +
     `ShareExporter=${exp ? `${exp.width}x${exp.height}` : '未找到'}，预算=${want.width}x${want.height}`);
 
-  // CB2 最小字号
+  // CB2 最小字号（豁免项单独列出，不计入不达标，但必须可见）
   const sizes = fontSizes(sources.card);
-  const min = sizes.length ? Math.min(...sizes.map((s) => s.size)) : null;
-  const tooSmall = sizes.filter((s) => s.size < budget.minFontSize);
+  const exempted = sizes.filter((s) => s.exemptRule === 'CB2');
+  const active = sizes.filter((s) => s.exemptRule !== 'CB2');
+  const min = active.length ? Math.min(...active.map((s) => s.size)) : null;
+  const tooSmall = active.filter((s) => s.size < budget.minFontSize);
   add('CB2', min !== null && min >= budget.minFontSize,
-    `最小字号 ${min}（要求 >= ${budget.minFontSize}），共 ${tooSmall.length} 处不达标`,
-    { offenders: tooSmall.map((s) => `${s.size}px: ${s.line}`) });
+    `最小字号 ${min}（要求 >= ${budget.minFontSize}），不达标 ${tooSmall.length} 处，已豁免 ${exempted.length} 处`,
+    {
+      offenders: tooSmall.map((s) => `${s.size}px: ${s.line}`),
+      exempted: exempted.map((s) => `${s.size}px（${s.exemptReason || '未写理由'}）: ${s.line}`),
+    });
 
-  // CB3 截断用实际字号
+  // CB3 截断用实际字号：Fit 必须接收 size，且每个调用点传入的字号 == 该行 Text 的字号
   const fit = fitInfo(sources.card);
-  const mismatch = fit.hardcoded.some((h) => fit.calls.some((c) => c.size !== h));
-  add('CB3', fit.exists && fit.hardcoded.length === 0,
+  const badCalls = fit.calls.filter((c) => c.fitSize === null || c.textSize === null || c.fitSize !== c.textSize);
+  const cb3ok = fit.exists && fit.hardcoded.length === 0 && fit.takesSize && fit.calls.length > 0 && badCalls.length === 0;
+  add('CB3', cb3ok,
     !fit.exists ? '未找到 Fit 函数'
-      : fit.hardcoded.length === 0 ? 'Fit 使用调用方字号'
-        : `Fit 硬编码 fontSize ${fit.hardcoded.join('/')}；调用点字号 ${[...new Set(fit.calls.map((c) => c.size))].join('/') || '未抓到'}` +
-          (mismatch ? ' → 会截错' : ''),
-    { fit });
+      : !fit.takesSize ? 'Fit 没有 size 参数'
+        : fit.hardcoded.length ? `Fit 仍硬编码 fontSize ${fit.hardcoded.join('/')}`
+          : fit.calls.length === 0 ? '未解析到调用点'
+            : badCalls.length ? `${badCalls.length} 个调用点字号与 Fit 不一致`
+              : `Fit(size) 与 ${fit.calls.length} 个调用点字号一致`,
+    { fit, offenders: badCalls.map((c) => `Fit(${c.fitSize}) vs Text(${c.textSize})`) });
 
   // CB4 缺失值不兜底 0
   const zf = sources.zeroFallbacks;
@@ -202,11 +251,13 @@ function selftest(budget) {
   const mutate = (src, fn) => { const c = { ...base, card: fn(base.card) }; return c; };
 
   cases.push(['CB1 画布改大', mutate(base, (s) => s.replace(/SW\s*=\s*1080/, 'SW = 1200').replace(/SH\s*=\s*1350/, 'SH = 1600'))]);
-  cases.push(['CB2 字号改小', mutate(base, (s) => s.replace(/, 24,/, ', 9,'))]);
-  cases.push(['CB3 保留硬编码', base]); // 当前实现本身就该触发
+  // 只改一处 Text 的字号，别碰 Box 的圆角参数（`, 24,` 会先命中 Box）
+  cases.push(['CB2 字号改小', mutate(base, (s) => s.replace('X, 222, 24, Sub', 'X, 222, 9, Sub'))]);
+  // 把 Fit 改回硬编码 30，应当被抓到
+  cases.push(['CB3 保留硬编码', mutate(base, (s) => s.replace('fontSize: size', 'fontSize: 30'))]);
   cases.push(['CB4 注入 0 兜底', { ...base, zeroFallbacks: [{ file: 'x', line: 1, text: 'gold = gold ?? 0' }] }]);
   cases.push(['CB5 去掉行数上限', { ...base, rowBounds: { ...base.rowBounds, maxRows: false } }]);
-  cases.push(['CB6 余量不足', mutate(base, (s) => s.replace(/\(tx - X\) - 210/, '(tx - X) - 20'))]);
+  cases.push(['CB6 余量不足', mutate(base, (s) => s.replace('- 300, 30', '- 20, 30'))]);
 
   let pass = 0;
   for (const [name, src] of cases) {
@@ -266,6 +317,7 @@ function main() {
       } else {
         console.log(`        ${r.detail}`);
       }
+      for (const e of r.exempted || []) console.log(`        ~ 豁免 ${e}`);
     }
     console.log(`\n强制项 ${gating.length}，违规 ${bad.length}${strict ? '（--strict 模式）' : ''}`);
   }
