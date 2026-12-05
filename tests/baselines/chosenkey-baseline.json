@@ -1,4 +1,10 @@
 {
+  "dataset": {
+    "files": 6,
+    "bytes": 711644,
+    "sha256": "45f3be7870c74864"
+  },
+  "minFloors": 20,
   "decisions": 319,
   "legacyHits": 135,
   "newHits": 161,

@@ -225,3 +225,44 @@ event|46|THE_ARCHITECT  被记了 2 条（候选数 1→3）
 
 触发条件：等 viewer 改造效果观察一轮再定（现在 event 命中 43/68 = 63%，仍有 25 条无 `chosenKey`）。
 若决定做，属于 `schema` 抬版，需要单独一轮并同时改 `RunSnapshot` / `ProjectSnapshot` / `viewer` 三处。
+
+---
+
+## 9. `relic 15/15 = 100%` 的真相（2026-12-05 补）
+
+统计上 relic 决策点 15 条全部命中，但那**不能**读成"遗物候选采集工作正常"。事实如下。
+
+### 9.1 候选是从哪来的
+
+`Recording/Recorder.cs:OnRewardsOffered`（挂在 `BeforeCombatRewardOffered` 上）遍历
+`rewardsSet.Rewards[]`，取每个 reward 的 `Relic` 属性作为候选。
+也就是说：**没有专用遗物 hook，但通用奖励 hook 的参数里带遗物模型**。
+
+### 9.2 具体证据（`38HHZFYVHWQX.json`）
+
+| 层 | picked | options（id / title） |
+|---|---|---|
+| 13 | `STONE_CALENDAR` | 历石 / 百年积木 / 苦无 |
+| 23 | `BAG_OF_PREPARATION` | 准备背包 / 餐券 / 橙色团块 |
+| 29 | `STRIKE_DUMMY`（**note = `relic acquired`**） | 打击木偶 / 摆动球 / 草莓 |
+
+同局 warnings 原文：
+
+```
+relic rewards offered f13 room=SKULKING_COLONY_ELITE: 1 candidates
+relic rewards offered f13 room=SKULKING_COLONY_ELITE: 2 candidates
+relic rewards offered f13 room=SKULKING_COLONY_ELITE: 3 candidates
+```
+
+### 9.3 两条不能忽略的结论
+
+1. **命中只证明"选中项在候选集里"**。这 15 条的 `chosenKey` 全是 `null`，
+   命中的是 `picked == option.id`（旧逻辑）。它不证明候选集**完整**，也不证明
+   三个候选是**同一时刻**呈现的。
+2. **候选是逐条追加的**：`1 → 2 → 3` 说明同一 `(kind, floor, roomId)` 的行被调用了三次。
+   第 29 层那条更直接暴露矛盾——`note` 说"自动获得"，却带着 3 个候选：
+   这是 `R2-moment`（候选跨时刻累加）与"获得/决策混记"叠加的产物。
+
+**因此**：`relic` 的 100% 不能作为"数据变好"的证据；它恰好证明
+**命中率这个指标可以被"累积的候选集"抬高**，所以 SPEC §5.1 的口径必须和
+`R2-moment` 一起看，不能单独引用命中率。

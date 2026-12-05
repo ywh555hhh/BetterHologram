@@ -297,6 +297,15 @@ H5 的验收要求：H4 §3 里每一项都必须能在这张表里查到"有没
 | 问题 | 答案 | 依据 |
 |---|---|---|
 | **Boss 遗物选择能不能挂 hook？** | **不能。** 154 个 Hook 名字里没有一个含 `Relic`。 | 分类「遗物」在生成表里**一个条目都没有** |
+
+> ⚠️ **2026-12-05 14:45 更正（原文保留）**：上面这条说的是"没有**专用**的遗物 hook"，这点仍然成立。
+> 但 **遗物候选并非完全拿不到** —— `Recording/Recorder.cs:OnRewardsOffered` 从
+> `BeforeCombatRewardOffered` 的参数 `rewardsSet.Rewards[].Relic` 里取到了候选，
+> 实测某局第 13/23/29 层各有 3 个遗物候选。
+> **但这不是"候选完备"的证据**：同一行的 warnings 记录是
+> `relic rewards offered f13 …: 1 candidates → 2 → 3`，
+> 说明候选是**同一次奖励里被多次调用逐条追加**的，不是"一次呈现的三个"。
+> 详见 `docs/DATA-AUDIT.md` §9。
 | **地图选路能不能采到？** | **能。** 有 `ShouldProceedToNextMapPoint`（决策前）+ `AfterMapGenerated` / `ModifyGeneratedMap` / `ModifyGeneratedMapLate`（地图生成）。 | 生成表「地图」分类 |
 | **三选一的三张牌在哪拿？** | **有三个粒度**：`ModifyCardRewardCreationOptions`（创建时给候选池）、`TryModifyCardRewardOptions`、`ModifyCardRewardAlternatives`（逐项改）。 | 生成表「卡牌/奖励」分类 |
 | **事件选项有没有 hook？** | **没有。** `ModifyNextEvent` 是"下一个事件是什么"，不是"这个事件的选项"。所以 `Recorder.PollEventOptions` 的轮询是**唯一可行路径**，不是偷懒。 | 生成表「事件」分类只有 `ModifyNextEvent`、`ShouldAllowAncient` |

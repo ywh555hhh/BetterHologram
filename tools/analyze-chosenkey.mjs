@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isPicked, isPickedLegacy, resolveByKey } from './lib/is-picked.mjs';
+import { collectRunFiles, datasetIdentity, datasetLabel, sameDataset } from './lib/dataset.mjs';
 
 const ACQUIRE_NOTE = /acquired|obtained|granted/i;
 
@@ -31,18 +32,16 @@ const isGranted = (c) => {
 };
 
 function loadRuns(target, minFloors) {
-  if (!fs.existsSync(target)) return [];
-  const files = fs.statSync(target).isDirectory()
-    ? fs.readdirSync(target).filter((f) => f.endsWith('.json') && f !== 'latest.json').map((f) => path.join(target, f))
-    : [target];
-  const out = [];
-  for (const f of files) {
+  const all = collectRunFiles(target);
+  const keep = (d) => (d.floors || []).length >= minFloors;
+  const runs = [];
+  for (const f of all) {
     let d;
     try { d = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
-    if ((d.floors || []).length < minFloors) continue;
-    out.push({ file: path.basename(f), doc: d });
+    if (!keep(d)) continue;
+    runs.push({ file: path.basename(f), doc: d });
   }
-  return out;
+  return { runs, dataset: datasetIdentity(all, keep) };
 }
 
 function tally(runs) {
@@ -80,8 +79,10 @@ function tally(runs) {
 
 const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
-function render(t, byKind) {
+function render(t, byKind, dataset, minFloors) {
   const L = [];
+  L.push(`数据集：${datasetLabel(dataset)}（过滤器 min-floors=${minFloors}）`);
+  L.push('');
   L.push('| kind | 决策点 | 有 chosenKey | 改前命中 | 改后命中 | 无信号源 |');
   L.push('|---|---:|---:|---:|---:|---:|');
   for (const [k, v] of Object.entries(byKind).sort((a, b) => b[1].decisions - a[1].decisions)) {
@@ -172,7 +173,7 @@ function main() {
     process.exitCode = 2;
     return;
   }
-  const runs = loadRuns(target, minFloors);
+  const { runs, dataset } = loadRuns(target, minFloors);
   if (runs.length === 0) {
     console.error(`没找到 run 文件：${target}`);
     process.exitCode = 2;
@@ -180,10 +181,10 @@ function main() {
   }
 
   const { t, byKind } = tally(runs);
-  const snap = { decisions: t.decisions, legacyHits: t.legacyHits, newHits: t.newHits, noSignal: t.noSignal, keyResolvable: t.keyResolvable };
+  const snap = { dataset, minFloors, decisions: t.decisions, legacyHits: t.legacyHits, newHits: t.newHits, noSignal: t.noSignal, keyResolvable: t.keyResolvable };
 
   if (argv.includes('--json')) console.log(JSON.stringify({ ...snap, byKind, mismatches: t.mismatches }, null, 2));
-  else console.log(render(t, byKind));
+  else console.log(render(t, byKind, dataset, minFloors));
 
   const writeTo = val('--write-baseline');
   if (writeTo) {
@@ -207,6 +208,13 @@ function main() {
       return;
     }
     const want = JSON.parse(fs.readFileSync(basePath, 'utf8'));
+    if (want.dataset && !sameDataset(want.dataset, dataset)) {
+      console.error(`\n数据集已变更，基线需重录（exit 3）`);
+      console.error(`  基线：${datasetLabel(want.dataset)}（min-floors=${want.minFloors}）`);
+      console.error(`  当前：${datasetLabel(dataset)}（min-floors=${minFloors}）`);
+      process.exitCode = 3;
+      return;
+    }
     const problems = [];
     // ① 改后命中数不得低于基线记录的上一次结果
     if (t.newHits < want.newHits) problems.push(`改后命中回退：基线 ${want.newHits} → 现在 ${t.newHits}`);
