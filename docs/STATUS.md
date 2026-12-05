@@ -26,15 +26,20 @@
 | 药水的空格位（几格是空的） | 快照没写槽位总数；`Player.MaxPotionCount` 可补 | `docs/PROBE-GAPS.md` §1.3 |
 | 地图选路"我走了哪条边" | 只能由相邻两层坐标反推 | `docs/DECISION-MODEL.md` §3 |
 
-当前整体归因命中率：**142 / 273 = 52.0%**（分 kind 见 `docs/DATA-AUDIT.md` §7.3）。
+当前归因命中率（SPEC §5.1 口径，granted 不进分母）：**135 / 209 = 64.6%**
+（按 kind：`card_reward` 91% · `rest_site` 69% · `event` 25% · `relic` 100%）。
+旧的 52.0% 是把 64 条 granted 当成了失败决策，见 `docs/SPEC.md` §5.1。
 
 ## 3. 怎么验证一次（按顺序，全是离线的）
 
 ```bash
-node tools/check-all.mjs            # 3 道门：数据判据 / viewer 契约 / 分享卡预算
-node tools/check-all.mjs --full     # 5 道门：外加两个检查器自测
+dotnet build -c Release             # 先构建：第 5 道门要加载已构建的 dll
+node tools/check-all.mjs            # 5 道门：数据判据 / viewer 契约 / 分享卡预算 / 分类判据 / 不变量
+node tools/check-all.mjs --full     # 7 道门：外加两个检查器的自测
 node tools/dump-hooks.mjs           # 重生成 Hook 全集（需要游戏目录里的 sts2.dll）
 ```
+
+当前 `check-all` 应在 **5/5 绿**；`--full` **7/7 绿**。
 
 逐项含义：
 
@@ -42,6 +47,8 @@ node tools/dump-hooks.mjs           # 重生成 Hook 全集（需要游戏目录
 - `tools/check-viewer-schema.mjs` —— `viewer.html` 读的字段必须存在于 `docs/SNAPSHOT-SCHEMA.md`。
 - `tools/check-card-budget.mjs` —— `docs/CARD-BUDGET.md` 的 6 条排版约束。
 - `tools/dump-hooks.mjs` —— 反射 `sts2.dll`（临时工程，不进 mod）导出 158 个 Hook 方法。
+- `tools/classify-decisions.mjs` —— 决策点 vs `granted` 的分类判据（`SPEC.md` §5.1 口径）。
+- `tools/test-decision-invariants.mjs` —— `Decision` 聚合根的三条不变量（需要先 build）。
 
 ## 4. 需要进游戏才知道的事
 

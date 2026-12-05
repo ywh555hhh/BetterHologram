@@ -1,6 +1,13 @@
 # DECISION-MODEL · 决策点聚合根设计
 
-**状态**：设计稿。**未实现**（本轮禁止改 `.cs`）。
+**状态**：设计稿，**第 1 步已落地**（类型与不变量，未接 hook）。
+实现见 `Recording/DecisionSchema.cs`（标注层）+ `Recording/Decision.cs`（聚合根），
+不变量由 `tools/test-decision-invariants.mjs` 的 19 条断言守着，已接入 `check-all` 第 5 道门。
+采集尚未接入：`Recorder` 仍写 `schema:2` 的追加日志。
+
+**口径修正（`SPEC.md` §5.1）**：`granted`（自动获得）不算决策点。
+真实数据 383 条 = 决策点 **319** + granted **64**；归因命中 **135/209 = 64.6%**。
+本节下面所有百分比若与此冲突，以 `SPEC.md` §5.1 为准。
 **前置**：`docs/DATA-AUDIT.md`（缺口）、`docs/HOOKS.md`（能力边界）、`docs/SNAPSHOT-SCHEMA.md`（字段契约）。
 **目标**：让「当时还能选什么」成为一个**可查询**的问题，而不是靠猜。
 
