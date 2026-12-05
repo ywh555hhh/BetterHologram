@@ -13,8 +13,9 @@
  *
  * 用法：
  *   node tools/dump-hooks.mjs                 # 反射优先，写回 docs/HOOKS.md 生成区块
- *   node tools/dump-hooks.mjs --no-reflect    # 强制走 XML 降级
  *   node tools/dump-hooks.mjs --json          # 只打印，不写文件
+ *   node tools/dump-hooks.mjs --out <file>    # 写到指定文件，不动 docs/HOOKS.md
+ *   node tools/dump-hooks.mjs --allow-degraded # 反射失败时允许降级（只到 stdout/--out，绝不覆盖文档）
  *   node tools/dump-hooks.mjs --xml <path>    # 指定 sts2.xml
  *   node tools/dump-hooks.mjs --game <dir>    # 指定托管库目录
  *
@@ -24,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { resolveDotnet } from './lib/dotnet.mjs';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 const ROOT = path.resolve(HERE, '..');
@@ -60,6 +62,13 @@ const shortType = (t) =>
 // ---------- 数据源 1：反射（仓库外临时工程） ----------
 
 function reflectInventory(gameDir) {
+  // 先确认 dotnet 可用。这一步失败是可解释的（找不到 / 没 9.x SDK），
+  // 不能和"反射本身失败"混成同一句话，否则排查线索会丢。
+  const dn = resolveDotnet({ needMajor: 9 });
+  if (!dn.ok) {
+    return { ok: false, stage: 'dotnet', reason: dn.reason, hint: dn.hint };
+  }
+
   const proj = path.join(os.tmpdir(), 'bh-hookprobe');
   fs.mkdirSync(proj, { recursive: true });
 
@@ -130,10 +139,22 @@ internal static class P
   try { fs.unlinkSync(outFile); } catch { }
 
   const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' };
-  const r = spawnSync('dotnet', ['run', '-c', 'Release', '--project', proj, '--', gameDir, outFile], {
+  const r = spawnSync(dn.dotnet, ['run', '-c', 'Release', '--project', proj, '--', gameDir, outFile], {
     encoding: 'utf8', env, timeout: 300_000,
   });
-  if (r.status !== 0 || !fs.existsSync(outFile)) return { ok: false, error: (r.stderr || r.stdout || '').trim().slice(0, 300) };
+  if (r.status !== 0 || !fs.existsSync(outFile)) {
+    // 关键：spawn 失败时 stderr/stdout 都是 null，真正的原因在 r.error（ENOENT/EACCES/超时）。
+    // 丢掉 r.error 就会打印出 "失败（）" 这种把线索扔掉的空字符串。
+    const parts = [
+      r.error && `spawn: ${r.error.message}`,
+      r.signal && `signal: ${r.signal}`,
+      r.status != null && `exit: ${r.status}`,
+      (r.stderr || '').trim(),
+      (r.stdout || '').trim(),
+      !fs.existsSync(outFile) && !r.error ? `未生成 ${outFile}` : '',
+    ].filter(Boolean);
+    return { ok: false, stage: 'reflect', reason: parts.join(' | ').slice(0, 600) || '未知原因（无 stderr / 无 error）' };
+  }
 
   try {
     const rows = JSON.parse(fs.readFileSync(outFile, 'utf8'));
@@ -283,12 +304,26 @@ function main() {
   const recorderNames = hookNamesFromCs(RECORDER);
   const probeNames = hookNamesFromCs(PROBE);
 
-  let rows = null, source = null, note = null;
+  // 降级是"失败后的退路"，不是"可选模式"：默认必须响亮失败并拒绝写文档，
+  // 否则同一条命令在不同机器上会产出两种不同的"事实"，还会覆盖已提交的 HOOKS.md。
+  const allowDegraded = argv.includes('--allow-degraded');
+  let rows = null, source = null, note = null, degradedReason = null;
 
   if (!argv.includes('--no-reflect')) {
     const r = reflectInventory(gameDir);
     if (r.ok) { rows = r.rows; source = `dotnet 反射 \`${path.join(gameDir, 'sts2.dll')}\``; }
-    else note = `反射失败（${r.error}），已降级到 XML`;
+    else {
+      degradedReason = `[${r.stage}] ${r.reason}` + (r.hint ? `\n  提示：${r.hint}` : '');
+      if (!allowDegraded) {
+        console.error('反射失败，拒绝降级写文档。');
+        console.error('  原因：' + degradedReason);
+        console.error('  如确实要用 XML 降级（没有返回类型），显式加 --allow-degraded，');
+        console.error('  那样只会打到 stdout 或 --out 指定的文件，不会覆盖 docs/HOOKS.md。');
+        process.exitCode = 2;
+        return;
+      }
+      note = `已按 --allow-degraded 降级：${degradedReason}`;
+    }
   }
 
   if (!rows) {
@@ -298,7 +333,7 @@ function main() {
       return;
     }
     rows = xmlInventory(xmlPath);
-    source = `sts2.xml（降级模式，**没有返回类型**）`;
+    source = `sts2.xml（降级模式，没有返回类型）`;
   }
 
   if (rows.length < 50) {
@@ -323,8 +358,29 @@ function main() {
   }
 
   if (note) console.error(`注意：${note}`);
-  if (fs.existsSync(DOC)) {
-    fs.writeFileSync(DOC, writeGenerated(fs.readFileSync(DOC, 'utf8'), generated));
+
+  const outFile = (() => { const i = argv.indexOf('--out'); return i >= 0 ? argv[i + 1] : null; })();
+  const isDegraded = !!degradedReason;
+
+  if (isDegraded) {
+    // 降级结果绝不覆盖已提交文档：那是"另一种事实"，会让人以为清单变了。
+    if (outFile) {
+      fs.writeFileSync(outFile, generated);
+      console.log(`降级结果已写入 ${outFile}（未触碰 ${DOC}）`);
+    } else {
+      console.log(generated);
+      console.error('\n（降级输出仅打到 stdout；docs/HOOKS.md 未被修改）');
+    }
+  } else if (outFile) {
+    fs.writeFileSync(outFile, generated);
+    console.log(`已写入 ${outFile}（${b.hooks.length} 个方法，来源：${source}）`);
+  } else if (fs.existsSync(DOC)) {
+    const before = fs.readFileSync(DOC, 'utf8');
+    // 仓库是 CRLF 检出：按原文件的 EOL 写回，否则会造出混合换行，
+    // 让 git status 一直显示 modified（内容其实一样，但排查时非常误导）。
+    const eol = before.includes('\r\n') ? '\r\n' : '\n';
+    const after = writeGenerated(before, generated).split(/\r?\n/).join(eol);
+    fs.writeFileSync(DOC, after);
     console.log(`已更新 ${DOC}（${b.hooks.length} 个方法，来源：${source}）`);
   } else {
     console.log(generated);
