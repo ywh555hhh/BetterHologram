@@ -216,3 +216,39 @@
 | `bossLine/deckStat/potionStat` 是活对象现算 | `BuildJson` 读 `_lastRun` | 对已结束的 run 重算，得到的是终局值，无法按层回看 |
 | `-1` 与 `0` 都可能是真值 | `RunSnapshot.Int` 默认值不一致（`ascension/floor=0`，`hp/gold/col=-1`） | 消费者无法区分"缺失"与"真的 0 血 / 真的 0 金" |
 | `schema` 版本无消费者 | grep `schema` 在 C# 侧 0 命中 | 格式升级时旧 viewer 不会报错，会静默画错 |
+
+---
+
+## 9. viewer 未使用的字段：逐条判定
+
+由 `node tools/check-viewer-schema.mjs --verbose` 生成，本节是它的**人工结论**（清单变，本节跟着变）。
+
+判定口径：
+
+- **弃用** = viewer 永不需要该字段。字段**保留**给 C# / Markdown，只是 viewer 不读。
+- **补渲染** = viewer 应该显示但当前没有。这是缺口，不是选择；对应条目已进 backlog。
+- **保留** = 有非 viewer 的消费者，viewer 不用属正常。
+
+| 字段 | 判定 | 理由 |
+|---|---|---|
+| `meta.seedNumber` | 弃用 | `seed` 字符串已足够展示；数字种子只对程序有意义 |
+| `meta.gameMode` | 保留 | `M`（Markdown 复盘）在用；viewer 不需要 |
+| `meta.startedAt` | 弃用 | 无任何界面需要显示开局时刻 |
+| `meta.gameOver` | **补渲染** | 局是否已结束应当可见，否则复盘者不知道这是终局还是中途 |
+| `meta.bossLine` | **补渲染** | **SPEC S6 要求「本幕 Boss」**。viewer 完全不显示 Boss，是硬缺口 |
+| `meta.deckStat` | 弃用 | viewer 已列牌组明细，摘要重复 |
+| `meta.potionStat` | 弃用 | 同上 |
+| `meta.corruptCount` | 弃用 | 诊断数，不进界面 |
+| `meta.warningCount` | 弃用 | 同上 |
+| `option.key` | **补渲染** | viewer 现在用 `isPicked()` 里的硬编码 `rest_site → HEAL/SMITH` 猜选中项；应改用 `chosenKey` 与 `option.key` 对齐 |
+| `option.occurrence` | **补渲染** | 同名卡（三张同名牌）在 viewer 里无法区分，需要 `occurrence` |
+| `choices.roomId` | 弃用 | `floors[].roomId` 已覆盖同一信息 |
+| `choices.chosenKey` | **补渲染** | 与 `option.key` 同一件事：替代硬编码归因 |
+| `choices.chosenTitle` | **补渲染** | 归因失败时用于显示"选了但不在候选里"的兜底标题 |
+| `choices.corrupt` | **补渲染** | 数据不完整时应显式标注，而不是画成正常 |
+
+**合计**：弃用 8 / 保留 1 / 补渲染 6。
+
+> 「补渲染」这 6 项与 `docs/DATA-AUDIT.md` 的 R3 缺口是同一批问题：
+> viewer 现在靠硬编码猜归因，而数据里明明有 `chosenKey`。
+> 修它属于架构层（统一关联键），不是 viewer 单独能修的。
