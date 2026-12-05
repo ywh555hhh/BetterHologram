@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+/**
+ * tools/check-all.mjs — 一条命令跑完所有检查器。
+ *
+ * 为什么需要它：三个检查器各自能跑，但没人会记得跑三个；忘跑的那个就是下次回归的缺口。
+ * 这条命令任一红 → 整体 exit 1，并在最后一行指名是哪个红的。
+ *
+ * 用法：
+ *   node tools/check-all.mjs                # 3 道门
+ *   node tools/check-all.mjs --full         # 5 道门（额外跑两个检查器的自测）
+ *   node tools/check-all.mjs --json
+ *   node tools/check-all.mjs --audit-dir <dir>   # 换掉 audit 的夹具目录（用于验证它会变红）
+ *
+ * 门（gate）与观察项（info）的区别：
+ *   gate 失败 → exit 1；info 只打印，不影响退出码。真实跑局现在必然有违规（DATA-AUDIT），
+ *   所以它只能是 info，不能当成回归门。
+ *
+ * 退出码：0 = 全绿；1 = 有 gate 失败；2 = 用法错误。
+ */
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const HERE = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const ROOT = path.resolve(HERE, '..');
+
+const argv = process.argv.slice(2);
+const asJson = argv.includes('--json');
+const full = argv.includes('--full');
+const dirArg = argv.indexOf('--audit-dir');
+const auditDir = dirArg >= 0 ? argv[dirArg + 1] : 'tests/fixtures';
+
+const node = process.execPath;
+const run = (args, opts = {}) =>
+  spawnSync(node, args, { cwd: ROOT, encoding: 'utf8', timeout: 300_000, ...opts });
+
+const RUNS_DIR = path.join(process.env.APPDATA || '', 'SlayTheSpire2', 'BetterHologram', 'runs');
+
+const steps = [
+  { id: 'audit', gate: true, desc: '数据层判据（SPEC R1/R2/R3/R5）', args: ['tools/audit.mjs', '--selftest', auditDir] },
+  { id: 'viewer-schema', gate: true, desc: 'viewer 字段 ⊆ schema', args: ['tools/check-viewer-schema.mjs'] },
+  { id: 'card-budget', gate: true, desc: '分享卡排版预算', args: ['tools/check-card-budget.mjs'] },
+];
+
+if (full) {
+  steps.push(
+    { id: 'viewer-schema-selftest', gate: true, desc: '检查器自测：注入坏字段必须被抓到', args: ['tools/check-viewer-schema.mjs', '--selftest'] },
+    { id: 'card-budget-selftest', gate: true, desc: '检查器自测：注入违规必须被抓到', args: ['tools/check-card-budget.mjs', '--selftest'] },
+  );
+}
+
+// 观察项：真实跑局。现在必然有违规（见 docs/DATA-AUDIT.md），只作信息
+if (fs.existsSync(RUNS_DIR)) {
+  steps.push({
+    id: 'audit-runs', gate: false, desc: '真实跑局体检（信息项，不设门）',
+    args: ['tools/audit.mjs', '--min-floors=20', RUNS_DIR],
+  });
+}
+
+const results = [];
+for (const st of steps) {
+  if (!fs.existsSync(path.join(ROOT, st.args[0]))) {
+    results.push({ ...st, code: 2, note: `缺少脚本 ${st.args[0]}`, tail: [] });
+    continue;
+  }
+  const r = run(st.args);
+  const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
+  const lines = out.split(/\r?\n/);
+  results.push({ ...st, code: r.status ?? 2, tail: lines.slice(-6), firstLines: lines.slice(0, 6) });
+}
+
+const gates = results.filter((r) => r.gate);
+const passed = gates.filter((r) => r.code === 0).length;
+const failed = gates.filter((r) => r.code !== 0);
+
+if (asJson) {
+  console.log(JSON.stringify({
+    passed, total: gates.length,
+    failed: failed.map((f) => f.id),
+    results: results.map((r) => ({ id: r.id, gate: r.gate, code: r.code, desc: r.desc })),
+  }, null, 2));
+} else {
+  for (const r of results) {
+    const tag = r.code === 0 ? 'PASS' : (r.gate ? 'FAIL' : 'INFO');
+    const suffix = r.gate ? '' : '（不设门）';
+    console.log(`${tag.padEnd(4)} ${r.id.padEnd(20)} ${r.desc}${suffix}`);
+    if (r.code !== 0) {
+      for (const line of r.tail) if (line.trim()) console.log(`       ${line.trim().slice(0, 160)}`);
+    }
+  }
+  console.log('');
+  if (failed.length === 0) {
+    console.log(`${passed}/${gates.length} 绿 ✅`);
+  } else {
+    console.log(`${passed}/${gates.length} 绿 ❌ — 红：${failed.map((f) => `${f.id}(rc=${f.code})`).join(', ')}`);
+  }
+}
+
+process.exitCode = failed.length ? 1 : 0;
