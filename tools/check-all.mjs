@@ -40,6 +40,7 @@ const steps = [
   { id: 'audit', gate: true, desc: '数据层判据（SPEC R1/R2/R3/R5）', args: ['tools/audit.mjs', '--selftest', auditDir] },
   { id: 'viewer-schema', gate: true, desc: 'viewer 字段 ⊆ schema', args: ['tools/check-viewer-schema.mjs'] },
   { id: 'card-budget', gate: true, desc: '分享卡排版预算', args: ['tools/check-card-budget.mjs'] },
+  { id: 'classify', gate: true, desc: '决策点 vs granted 分类判据（SPEC §5）', args: ['tools/classify-decisions.mjs', '--selftest'] },
 ];
 
 if (full) {
