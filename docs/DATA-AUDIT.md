@@ -130,3 +130,82 @@ event|46|THE_ARCHITECT  被记了 2 条（候选数 1→3）
 - 不判断"采集覆盖率"（游戏里到底有多少决策点，离线无法知道）—— 那需要 `docs/HOOKS.md` 的 Hook 全集清单，属于另一刀。
 - 不评价分享卡 / viewer 的渲染（`S1`~`S11` 需要卡片级数据，当前 `runs/*.json` 只覆盖 R 类判据）。
 - 不修正任何数据 —— 本文件只报告，不修。修是架构层的事。
+
+---
+
+## 7. 补充量化：`chosenKey` 与 viewer 归因（复验要求）
+
+上一轮我把「viewer 用 `isPicked()` 硬编码猜选中项」一律定性为"必须等架构层统一关联键"。
+**这个定性不成立，已被数据推翻。** 本节是量化过程与拆分结论。
+
+复现：`node tools/analyze-chosenkey.mjs --markdown <runs 目录>`（**只读**，不改 viewer、不改数据）。
+
+### 7.1 `chosenKey` 覆盖率
+
+| 项 | 值 |
+|---|---|
+| 完整跑局抉择 | 383 条 |
+| `chosenKey` 非空 | **32 条（8.4%）** |
+| 按 kind | 全部是 `event`；`relic` / `card_reward` / `rest_site` **各 0 条** |
+| 候选带 `key` | 251 / 957（26.2%） |
+
+### 7.2 `isPicked()` 与 `chosenKey` 的一致率
+
+在 `chosenKey` 非空且能命中候选的 32 条上比较：
+
+| 结果 | 条数 | 说明 |
+|---|---:|---|
+| 一致 | 5 | `picked` 恰好等于选项 id（如 `GLASS_EYE`） |
+| **不一致：一个都没选中** | **26** | `picked` 存的是**事件 id**（如 `SELF_HELP_BOOK`），候选的 id 是**选项 id**（如 `READ_ENTIRE_BOOK`），永远匹配不上 |
+| **不一致：选中了错的那项** | **1** | `picked=LEAFY_POULTICE` 被匹配到「树叶药膏」，而正确项是「小型扭蛋」 |
+| **一致率** | **15.6%** | |
+
+差异**100% 可解释**，且是同一个原因：`picked` 的语义混杂（有时是事件 id，有时是选项 id），
+而 `chosenKey` 始终是「选项 id#出现序」。
+
+### 7.3 viewer 当前的实际命中率（这才是关键指标）
+
+只看「有 `picked` 的 273 条」，`isPicked()` 能否唯一命中一个候选：
+
+| kind | 条数 | 有 picked | 命中 1 项 | 未命中 | 有 `chosenKey` | 改用 `chosenKey` 可纠正 |
+|---|---:|---:|---:|---:|---:|---:|
+| `event` | 68 | 68 | 17（25%） | 51 | 32 | **27** |
+| `relic` | 79 | 79 | 22（28%） | 57 | 0 | 0 |
+| `card_reward` | 115 | 75 | 68（91%） | 7 | 0 | 0 |
+| `rest_site` | 121 | 51 | 35（69%） | 16 | 0 | 0 |
+| **合计** | **383** | **273** | **142（52.0%）** | **131** | 32 | **27** |
+
+### 7.4 结论：拆成两半，不再笼统说"必须等架构层"
+
+**A. `event` 的 27 条 = viewer 单点改造，不是架构债。**
+
+- 数据齐全（`chosenKey` 有、候选的 `key` 有、`RunSnapshot.cs:129` 也已经解析）。
+- 修法：`isPicked()` 优先用 `chosenKey` 匹配 `option.key`，匹配不到再退回 `picked`。
+- **改动量**：`viewer.html` 两处重复逻辑，共约 12 行
+  （`365-368` 行内计算 + `392-398` 的 `isPicked`；顺带把两处并成一个函数）。
+- 预期效果：`event` 命中率 17/68 → **44/68（64.7%）**，整体 52.0% → **61.9%**。
+
+**B. 其余 104 条 = 确实要等架构层。**
+
+拆分：`relic` 57 + `event` 24（无 chosenKey）+ `rest_site` 16 + `card_reward` 7。
+
+| 子集 | 为什么 viewer 修不了 |
+|---|---|
+| `relic` 57 | `chosenKey` 恒为 0，且 `HOOKS.md` 证实**遗物类 hook 一个都没有** |
+| `event` 24 | 有事件 id 但没 `chosenKey`（`BeforeOptionChosen` 没触发或没命中目标行） |
+| `rest_site` 16 | 无 `chosenKey`，现有硬编码只在 `picked ∈ {rest, rest_site, smith}` 时生效 |
+| `card_reward` 7 | 无 `chosenKey`，`AfterRewardTaken` 不给选中卡 id |
+
+这 104 条（38%）只能靠「决策前后各拍一次状态再差分」，属于 `docs/DECISION-MODEL.md` 的范畴。
+
+### 7.5 对上一条汇报的更正
+
+我说过「6 项补渲染全部指向同一件事——修它必须等架构层」。**错。**
+
+准确说法：
+- **1 项（`option.key` / `choices.chosenKey`）是 viewer 单点改造**，约 12 行，现在就能做；
+- **其余 5 项**（`meta.bossLine` 显示、`option.occurrence` 同名区分、`choices.corrupt` 标注、
+  `choices.chosenTitle` 兜底）分属 viewer 渲染缺失与数据缺失两类，**不是同一个根因**，
+  不应该打包成"架构债"。
+
+判据写在这里，供以后复核：**"是不是架构债"看的是「数据里有没有信号源」，不是「改动看起来像不像大工程」。**
