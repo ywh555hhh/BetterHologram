@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "mod": {
+    "name": "BetterHologram"
+  },
+  "meta": {
+    "seed": "FIXTURE",
+    "character": "CHARACTER.REGENT",
+    "ascension": 0,
+    "gameOver": false,
+    "bossLine": "守门人"
+  },
+  "map": [],
+  "floors": [
+    {
+      "floor": 2,
+      "act": 1,
+      "type": "Monster",
+      "roomType": "Combat",
+      "roomId": "ROOM_2",
+      "col": 1,
+      "row": 0,
+      "hp": 75,
+      "maxHp": 80,
+      "gold": 99,
+      "deck": [],
+      "relics": [],
+      "potions": []
+    }
+  ],
+  "choices": [
+    {
+      "kind": "relic",
+      "floor": 2,
+      "roomId": "ROOM_2",
+      "picked": null,
+      "note": "relic acquired",
+      "options": []
+    }
+  ],
+  "shops": [],
+  "potions": [],
+  "warnings": [],
+  "__expect": [
+    "R1-fake"
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "mod": {
+    "name": "BetterHologram"
+  },
+  "meta": {
+    "seed": "FIXTURE",
+    "character": "CHARACTER.REGENT",
+    "ascension": 0,
+    "gameOver": false,
+    "bossLine": "守门人"
+  },
+  "map": [],
+  "floors": [
+    {
+      "floor": 1,
+      "act": 1,
+      "type": "Monster",
+      "roomType": "Combat",
+      "roomId": "ROOM_1",
+      "col": 1,
+      "row": 0,
+      "hp": 75,
+      "maxHp": 80,
+      "gold": 99,
+      "deck": [],
+      "relics": [],
+      "potions": []
+    }
+  ],
+  "choices": [
+    {
+      "kind": "card_reward",
+      "floor": 1,
+      "roomId": "ROOM_1",
+      "picked": "SPOILS_OF_BATTLE",
+      "chosenKey": null,
+      "chosenTitle": null,
+      "options": [
+        {
+          "id": "SOLAR_STRIKE",
+          "title": "太阳打击",
+          "occurrence": 0
+        },
+        {
+          "id": "PHOTON_CUT",
+          "title": "光子切割",
+          "occurrence": 0
+        },
+        {
+          "id": "ECHO",
+          "title": "回响",
+          "occurrence": 0
+        }
+      ]
+    }
+  ],
+  "shops": [],
+  "potions": [],
+  "warnings": [],
+  "__expect": [
+    "R3-attribution"
+  ]
+}

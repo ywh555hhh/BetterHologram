@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "mod": {
+    "name": "BetterHologram"
+  },
+  "meta": {
+    "seed": "FIXTURE",
+    "character": "CHARACTER.REGENT",
+    "ascension": 0,
+    "gameOver": false,
+    "bossLine": "守门人"
+  },
+  "map": [],
+  "floors": [
+    {
+      "floor": 6,
+      "act": 1,
+      "type": "Rest",
+      "roomType": "Rest",
+      "roomId": "ROOM_6",
+      "col": 1,
+      "row": 0,
+      "hp": 75,
+      "maxHp": 80,
+      "gold": 99,
+      "deck": [],
+      "relics": [],
+      "potions": []
+    }
+  ],
+  "choices": [
+    {
+      "kind": "rest_site",
+      "floor": 6,
+      "roomId": "ROOM_6",
+      "picked": "heal",
+      "chosenKey": null,
+      "chosenTitle": null,
+      "options": [
+        {
+          "title": "休息",
+          "occurrence": 0
+        },
+        {
+          "title": "锻造",
+          "occurrence": 0
+        },
+        {
+          "title": "挖掘",
+          "occurrence": 0
+        }
+      ]
+    }
+  ],
+  "shops": [],
+  "potions": [],
+  "warnings": [],
+  "__expect": [
+    "R3-attribution"
+  ]
+}

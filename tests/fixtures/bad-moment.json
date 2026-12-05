@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "mod": {
+    "name": "BetterHologram"
+  },
+  "meta": {
+    "seed": "FIXTURE",
+    "character": "CHARACTER.REGENT",
+    "ascension": 0,
+    "gameOver": false,
+    "bossLine": "守门人"
+  },
+  "map": [],
+  "floors": [
+    {
+      "floor": 3,
+      "act": 1,
+      "type": "Monster",
+      "roomType": "Combat",
+      "roomId": "ROOM_3",
+      "col": 1,
+      "row": 0,
+      "hp": 75,
+      "maxHp": 80,
+      "gold": 99,
+      "deck": [],
+      "relics": [],
+      "potions": []
+    }
+  ],
+  "choices": [
+    {
+      "kind": "event",
+      "floor": 3,
+      "roomId": "ROOM_3",
+      "picked": "A",
+      "options": [
+        {
+          "id": "A",
+          "title": "选项甲",
+          "occurrence": 0
+        },
+        {
+          "id": "B",
+          "title": "选项乙",
+          "occurrence": 0
+        }
+      ]
+    },
+    {
+      "kind": "event",
+      "floor": 3,
+      "roomId": "ROOM_3",
+      "picked": "A",
+      "options": [
+        {
+          "id": "A",
+          "title": "选项甲",
+          "occurrence": 0
+        },
+        {
+          "id": "B",
+          "title": "选项乙",
+          "occurrence": 0
+        },
+        {
+          "id": "C",
+          "title": "选项丙",
+          "occurrence": 0
+        }
+      ]
+    }
+  ],
+  "shops": [],
+  "potions": [],
+  "warnings": [],
+  "__expect": [
+    "R1-dedup",
+    "R2-moment"
+  ]
+}
