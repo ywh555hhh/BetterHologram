@@ -1877,7 +1877,7 @@ public static class Recorder
         }
         catch (SchemaUnsupportedException ex)
         {
-            Warn($"share card dropped: {ex.Message}");
+            Warn($"share card dropped ({ex.Reason}): {ex.Message}");
             return new BetterHologram.Share.ShareCardData
             {
                 Seed = "?",

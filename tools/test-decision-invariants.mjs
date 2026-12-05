@@ -151,11 +151,13 @@ internal static class T
 
         var futureJson = okJson.Replace(@"""schema"":3", @"""schema"":4");
         var rejected = false;
+        var parseError = false;
         var reason = "";
         try { RunSnapshot.Parse(futureJson); }
-        catch (SchemaUnsupportedException ex) { rejected = true; reason = ex.Message; }
+        catch (SchemaUnsupportedException ex) { rejected = true; reason = ex.Message; parseError = ex.Reason == MissingReason.ParseError; }
         catch (Exception ex) { reason = ex.GetType().Name; }
         Check("schema=当前+1 被拒且原因含版本号", rejected && reason.Contains("schema=4"), reason);
+        Check("拒绝原因标记为 MissingReason.ParseError", parseError);
 
         // 压平检测：两个不同前缀归一成同一末段 → 必须报告，且带两条原始路径
         var col = DecisionSchema.FindFlattenCollisions(new[] { "X.options.Y", "Z.options.Y" });

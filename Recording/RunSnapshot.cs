@@ -12,6 +12,8 @@ public sealed class SchemaUnsupportedException : Exception
 {
     public int Found { get; }
     public int Supported { get; }
+    /// <summary>与 Missing.reason 对齐：版本不支持属于 ParseError，不是"没采到"。</summary>
+    public MissingReason Reason => MissingReason.ParseError;
     public SchemaUnsupportedException(int found, int supported)
         : base($"不支持的快照版本 schema={found}（本版最多支持 {supported}），已丢弃这张卡")
     {

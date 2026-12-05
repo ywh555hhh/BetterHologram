@@ -35,12 +35,12 @@
 
 ```bash
 dotnet build -c Release             # 先构建：第 6 道门要加载已构建的 dll
-node tools/check-all.mjs            # 10 道门：判据 / viewer 契约 / 卡片预算 / 文档指标 / 分类 / 不变量 / 一致性自测 / 归因自测 / 归因回归 / decisions 一致性
+node tools/check-all.mjs            # 9 道门：判据 / viewer 契约 / 卡片预算 / 文档指标 / 分类 / 不变量 / 一致性自测 / 归因自测 / 归因回归 / decisions 一致性
 node tools/check-all.mjs --full     # 12 道门：外加两个检查器的自测
 node tools/dump-hooks.mjs           # 重生成 Hook 全集（需要游戏目录里的 sts2.dll）
 ```
 
-当前 `check-all` 应在 **10/10 绿**；`--full` **12/12 绿**（归因门需要本机有跑局数据；数据集变了会显示 SKIP，那是正确行为）。
+当前 `check-all` 应在 **9/9 绿**；`--full` **12/12 绿**（归因门需要本机有跑局数据；数据集变了会显示 SKIP，那是正确行为）。
 
 逐项含义：
 

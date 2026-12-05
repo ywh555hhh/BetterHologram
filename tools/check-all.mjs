@@ -45,7 +45,6 @@ const steps = [
   { id: 'doc-metrics', gate: true, desc: '文档里的命中率必须带 R2-moment', args: ['tools/check-doc-metrics.mjs'] },
   { id: 'classify', gate: true, desc: '决策点 vs granted 分类判据（SPEC §5）', args: ['tools/classify-decisions.mjs', '--selftest'] },
   { id: 'decision-invariants', gate: true, desc: 'Decision 聚合根三条不变量（需先 build）', args: ['tools/test-decision-invariants.mjs'], selfTesting: true },
-  { id: 'decisions-consistency-selftest', gate: true, desc: 'decisions[] 一致性判据自测', args: ['tools/check-decisions-consistency.mjs', '--selftest'] },
   { id: 'chosenkey-selftest', gate: true, desc: '归因判据自测（注入违规必须报红）', args: ['tools/analyze-chosenkey.mjs', '--selftest'] },
 ];
 
@@ -53,6 +52,7 @@ if (full) {
   steps.push(
     { id: 'viewer-schema-selftest', gate: true, desc: '检查器自测：注入坏字段必须被抓到', args: ['tools/check-viewer-schema.mjs', '--selftest'] },
     { id: 'card-budget-selftest', gate: true, desc: '检查器自测：注入违规必须被抓到', args: ['tools/check-card-budget.mjs', '--selftest'] },
+    { id: 'decisions-consistency-selftest', gate: true, desc: '一致性判据自测：注入违规必须被抓到', args: ['tools/check-decisions-consistency.mjs', '--selftest'] },
   );
 }
 

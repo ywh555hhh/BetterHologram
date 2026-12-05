@@ -10,7 +10,7 @@
 ```bash
 cd D:/prog/BetterHologram
 dotnet build -c Release          # 第 6 道门要加载已构建的 dll
-node tools/check-all.mjs         # 应为 10/10 绿
+node tools/check-all.mjs         # 应为 9/9 绿
 node tools/check-all.mjs --full  # 应为 12/12 绿
 ```
 
@@ -42,7 +42,7 @@ R2-moment = 8
 | `chosenkey-gate` | 改后命中 ≥ 基线、无信号源不减少、R2-moment 不增加 | **真回归**；数据集变了则 SKIP |
 | `decisions-consistency` | `decisions[]` 与 `choices[]` 一致（D1–D5） | 新旧格式对不上；旧格式文件会被跳过并计数 |
 
-`--full` 额外跑 `viewer-schema --selftest` 与 `card-budget --selftest`。
+`--full` 额外跑三个判据自测（`viewer-schema` / `card-budget` / `decisions-consistency`）。
 
 **`audit-runs` 是信息项，不设门**：真实跑局现在必然有 396 条违规（见 `DATA-AUDIT.md`），
 把它当门会永远红，然后被人关掉。
