@@ -31,6 +31,7 @@ const TARGETS = [
   'docs/PROBE-GAPS.md',
   'docs/DECISION-MODEL.md',
   'docs/SNAPSHOT-SCHEMA.md',
+  'docs/BH-REVIEW-GUIDE.md',
   'tools/README.md',
 ];
 
