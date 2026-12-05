@@ -46,6 +46,26 @@
 | `dump-hooks.mjs` | 导出 Hook 全集 | `sts2.dll`（反射）/ `sts2.xml` | ❌ 未接入 check-all（需游戏目录） |
 | `check-all.mjs` | 串起所有门 | — | 自身做门数统计 |
 
+## 谁在写文件（普查表）
+
+规矩：**会写仓库文件的脚本，默认不许写；写必须显式开关；失败时禁止写。**
+空字符串不是"没有错误"，是**错误信息被吞了**（`spawnSync` 在 ENOENT 时
+`stdout`/`stderr` 都是 `null`，`(r.stderr || r.stdout || '')` 会拼出 `""`）。
+
+| 脚本 | 写什么 | 默认写吗 | 失败时 |
+|---|---|---|---|
+| `dump-hooks.mjs` | `docs/HOOKS.md`、`--out <file>`、`%TEMP%/bh-hookprobe/`（临时工程） | 只在**反射成功**时写 `docs/HOOKS.md` | **exit 2 拒绝写**；`--allow-degraded` 也只到 stdout/`--out` |
+| `classify-decisions.mjs` | 仅 `--write-baseline <file>` | **不写** | 计算失败不写（退出码 1/2/3 先于写） |
+| `analyze-chosenkey.mjs` | 仅 `--write-baseline <file>` | **不写** | 同上 |
+| `test-decision-invariants.mjs` | 仅 `%TEMP%/bh-decision-tests/`（仓库外） | 写临时工程 | 断言失败照写临时文件，不影响仓库 |
+| `audit.mjs` | 无 | — | — |
+| `check-viewer-schema.mjs` | 无 | — | — |
+| `check-card-budget.mjs` | 无 | — | — |
+| `check-all.mjs` | 无 | — | — |
+
+> 任何新增脚本若需要写仓库文件，必须遵守同一模式：
+> 默认不写 + 显式开关 + 失败拒绝写，并回到本表登记。
+
 ## 常用命令
 
 ```bash

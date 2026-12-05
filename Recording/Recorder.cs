@@ -1548,10 +1548,84 @@ public static class Recorder
         if (Warnings.Count < 200) Warnings.Add(message);
     }
 
+    // ---------- 4a：内存中的决策聚合（不写出） ----------
+
+    /// <summary>
+    /// 把现有 <see cref="Choices"/> 映射成 <see cref="Decision"/> 聚合，**只放在内存里**。
+    /// schema 仍写 2，JSON 输出一个字节都不变——本步只验证"能不能正确生成"，
+    /// 不改变采集与落盘行为。
+    ///
+    /// 两条自我约束：
+    /// 1) 不调用 Warn：Warn 会把消息写进 warnings[]，那就是改了输出。
+    /// 2) 任何异常一律吞掉：生成失败绝不能影响采集。
+    /// </summary>
+    private static void RebuildDecisionsInMemory()
+    {
+        try
+        {
+            var list = new List<Decision>();
+            var seqByKey = new Dictionary<string, int>();
+
+            foreach (var c in Choices)
+            {
+                // granted（没有候选、直接到手）不是决策点
+                if (DecisionTaxonomy.IsGranted(c.Kind, c.Options.Count, c.Note)) continue;
+
+                var act = Floors.Count > 0 ? Floors[^1].Act : 0;
+                var groupKey = $"{c.Kind}|{c.Floor}|{c.RoomId}";
+                seqByKey.TryGetValue(groupKey, out var seq);
+                seqByKey[groupKey] = seq + 1;
+
+                var d = new Decision
+                {
+                    Kind = DecisionTaxonomy.KindOf(c.Kind),
+                    Act = act,
+                    Floor = c.Floor,
+                    SeqInFloor = seq,
+                    OpenedAt = null,
+                };
+                d.Id = Decision.MakeId(d.Kind, d.Act, d.Floor, d.Col, d.Row, d.SeqInFloor);
+
+                foreach (var o in c.Options)
+                {
+                    if (string.IsNullOrEmpty(o.Key)) continue;
+                    d.AddCandidate(new DecisionCandidate { Key = o.Key, Id = o.Id, Title = o.Title, Kind = o.Kind });
+                }
+
+                // 现有数据里候选是"累积"的，这里不做冻结时机的判断（那是 4b/后续的事），
+                // 只把当前账本原样搬进聚合，保证"生成"本身无副作用。
+                d.Commit("in-memory");
+
+                if (c.ChosenKey != null)
+                    d.SetOutcome(new DecisionOutcome { Key = c.ChosenKey, Label = c.ChosenTitle ?? c.Picked });
+                else if (c.Picked != null)
+                    d.SetOutcome(new DecisionOutcome { Key = null, Label = c.Picked, Reason = "picked 未归一（schema:2）" });
+
+                // 证据种类按现有采集成因标注：事件有回调，其余靠差分/轮询
+                d.ApplyEvidence(c.Kind == "event" || c.Kind == "ancient" ? EvidenceKind.Callback : EvidenceKind.Diff);
+
+                list.Add(d);
+            }
+
+            _decisions = list;
+        }
+        catch
+        {
+            // 生成失败只丢这份内存聚合，绝不影响采集
+        }
+    }
+
+    private static List<Decision> _decisions = new();
+
+    /// <summary>只读访问器：供诊断/测试查看内存中的聚合，不参与序列化。</summary>
+    public static IReadOnlyList<Decision> DecisionsInMemory => _decisions;
+
+
     private static void Save()
     {
         try
         {
+            RebuildDecisionsInMemory();   // 4a：只生成，不写出、不 Warn
             var json = BuildJson();
             var name = Sanitize(_seedString ?? StartedAt.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             lock (Gate)
