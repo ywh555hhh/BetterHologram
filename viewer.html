@@ -363,9 +363,8 @@ function renderChoice(c, floorType, idx){
   }
 
   for(const o of opts){
-    const picked = c.picked != null && (o.id === c.picked || o.title === c.picked
-      || (c.kind === "rest_site" && (c.picked === "rest" && o.id === "HEAL" || c.picked === "rest_site" && o.id === "HEAL"
-          || c.picked === "smith" && o.id === "SMITH")));
+    // 归因只有一处实现，见 isPicked()。这里不再重复写一遍逻辑。
+    const picked = isPicked(c, o);
     html += `<div class="opt ${picked ? "picked" : ""}">`
       + `<span>${esc(o.title || o.id || "?")}</span>`
       + `<span class="tag">${esc(o.id || "")}${picked ? " · 已选" : ""}</span></div>`;
