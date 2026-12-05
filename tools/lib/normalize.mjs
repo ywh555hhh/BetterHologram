@@ -32,12 +32,18 @@ const outcomeOf = (c) => c.chosenKey ?? c.picked ?? null;
  * 合并条件（任一）：
  *   - 候选集完全相同
  *   - 一方候选集是另一方超集，且两者结果相同
+ *   - **[a] 一方没有结果、另一方有结果，且两者候选集存在包含关系**
+ *     （"还没选"与"选了 X"在同一次决策里不可能同时为真，保留信息更多的一条）
+ *
+ * 不论走哪条，**被吸收的那条都要进 mergedFrom**，不许静默丢弃——
+ * 将来要论证"R1 不多"，必须能回查"这两条确实是同一次决策"。
+ *
  * 其它情况一律保留，全部标 dupSuspect（两条都标，便于人查）。
  */
 export function mergeDuplicates(rows) {
   const groups = new Map();
   for (const c of rows) {
-    const k = `${c.kind}|${c.floor}|${c.roomId ?? ''}`;
+    const k = `${c?.kind ?? '?'}|${c?.floor ?? '?'}|${c?.roomId ?? ''}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(c);
   }
@@ -57,15 +63,37 @@ export function mergeDuplicates(rows) {
         const same = sameSet(set, repSet);
         const repSuper = superset(repSet, set);
         const rowSuper = superset(set, repSet);
-        const sameOutcome = outcomeOf(rep) === outcomeOf(row);
-        if (same) { absorbed = true; break; }
-        if (repSuper && sameOutcome) { absorbed = true; break; }
-        if (rowSuper && sameOutcome) {
-          // 新的一条是超集，替换代表（保留信息更多的那条）
-          rep.options = row.options;
-          rep.chosenKey ??= row.chosenKey;
-          rep.picked ??= row.picked;
-          absorbed = true; break;
+        const repOut = outcomeOf(rep);
+        const rowOut = outcomeOf(row);
+        const sameOutcome = repOut === rowOut;
+
+        // [a] 空结果可被有结果的一条吸收，但要求候选集有包含关系。
+        // 没有包含关系时（例如 4:null 与 3:heal 且 3 里有 4 没有的卡）不许吸收。
+        const nullAbsorb = (repOut == null) !== (rowOut == null) && (repSuper || rowSuper);
+
+        if (same || ((repSuper || rowSuper) && sameOutcome) || nullAbsorb) {
+          // 决定保留谁的候选集：信息更多的（超集）优先
+          const keepRow = rowSuper && !repSuper;
+          const absorbedSet = keepRow ? repSet : set;
+          const keepOut = repOut ?? rowOut;
+          if (keepRow) {
+            rep.options = row.options;
+            rep.chosenKey = row.chosenKey ?? rep.chosenKey;
+            rep.picked = row.picked ?? rep.picked;
+          } else if (repOut == null && rowOut != null) {
+            rep.chosenKey = row.chosenKey ?? rep.chosenKey;
+            rep.picked = row.picked ?? rep.picked;
+          }
+          (rep.mergedFrom ||= []).push({
+            floor: row.floor,
+            kind: row.kind,
+            roomId: row.roomId ?? null,
+            options: absorbedSet,
+            outcome: rowOut,
+            reason: nullAbsorb ? 'null-outcome absorbed' : 'same-outcome',
+          });
+          absorbed = true;
+          break;
         }
       }
       if (!absorbed) reps.push(row);
@@ -74,7 +102,7 @@ export function mergeDuplicates(rows) {
     if (reps.length === 1) {
       const r = reps[0];
       const distinct = new Set(list.map((x) => candSet(x).sort().join(',')).values());
-      merged.push({ ...r, mergedFrom: list.length, mergedVariants: distinct.size });
+      merged.push({ ...r, mergedCount: list.length, mergedVariants: distinct.size });
     } else {
       // 判不准：全部保留，且都标出来
       for (const r of reps) {
@@ -129,7 +157,7 @@ export function normalizeDoc(doc) {
 export function countDupGroups(rows) {
   const groups = new Map();
   for (const c of rows) {
-    const k = `${c.kind}|${c.floor}|${c.roomId ?? ''}`;
+    const k = `${c?.kind ?? '?'}|${c?.floor ?? '?'}|${c?.roomId ?? ''}`;
     groups.set(k, (groups.get(k) || 0) + 1);
   }
   let n = 0;

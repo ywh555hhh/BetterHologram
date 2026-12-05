@@ -218,6 +218,19 @@ function selftest(fixtureDir) {
   const e1 = { kind: 'event', floor: 5, roomId: 'EV_A', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: 'A' };
   const e2 = { kind: 'event', floor: 5, roomId: 'EV_B', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: 'B' };
   nc('同层不同房间的同类决策 → 不合并', mergeDuplicates([e1, e2]).merged.length === 2);
+  // 反向用例（用户要求的第 2 条）：null vs 有结果，但候选集无包含关系 → 不许合并
+  const n1 = { kind: 'event', floor: 7, roomId: 'EV_C', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: null };
+  const n2 = { kind: 'event', floor: 7, roomId: 'EV_C', options: [{ key: 'C#0' }, { key: 'D#0' }], picked: 'C' };
+  const m3 = mergeDuplicates([n1, n2]);
+  nc('null vs 有结果但无包含关系 → 不合并（反向用例）', m3.merged.length === 2 && m3.merged.every((r) => r.dupSuspect));
+
+  // 吸收必须留痕
+  const n3 = { kind: 'event', floor: 8, roomId: 'EV_D', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: null };
+  const n4 = { kind: 'event', floor: 8, roomId: 'EV_D', options: [{ key: 'A#0' }], picked: 'A' };
+  const m4 = mergeDuplicates([n3, n4]);
+  nc('空结果被吸收时留下 mergedFrom 原始记录',
+     m4.merged.length === 1 && Array.isArray(m4.merged[0].mergedFrom) && m4.merged[0].mergedFrom.length >= 1);
+
 
   for (const [n, ok] of normCases) { if (!ok) failed++; console.log((ok ? 'PASS  ' : 'FAIL  ') + '[normalize] ' + n); }
 
@@ -288,7 +301,8 @@ if (flags.has('--selftest')) {
       console.log(JSON.stringify({ files: real, excludedScraps: scraps.map((p) => p.file), summary: summarize(realAll), violations: realAll }, null, 2));
     } else {
       const ansAll = perFile.reduce((a, p) => ({ answerable: a.answerable + (p.answerable || 0), decisions: a.decisions + (p.decisions || 0) }), { answerable: 0, decisions: 0 });
-      const byCode0 = summarize(all);
+      // 必须用 realAll（已排除残片），否则首行数字与下面汇总对不上（15 vs 12）
+      const byCode0 = summarize(realAll);
       const rate = ansAll.decisions ? ((ansAll.answerable / ansAll.decisions) * 100).toFixed(1) : '0.0';
       console.log(`可回答率 ${rate}%（R2-moment=${byCode0['R2-moment'] || 0}，R1-dedup=${byCode0['R1-dedup'] || 0}）` +
         (NORMALIZE ? ` [已归一：抽取 granted ${perFile.reduce((a, p) => a + (p.grants || 0), 0)} 条，合并重复 ${perFile.reduce((a, p) => a + (p.mergedFrom || 0), 0)} 条]` : ' [raw]'));
