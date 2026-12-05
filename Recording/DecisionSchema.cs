@@ -17,6 +17,43 @@ public static class DecisionSchema
 {
     /// <summary>本次改动目标版本。现有 <see cref="Recorder"/> 仍写 schema:2（本轮不改采集）。</summary>
     public const int Version = 3;
+
+    /// <summary>
+    /// 把事件的复合选项键归一成短 id：<c>EVENT.pages.INITIAL.options.LIGHT</c> → <c>LIGHT</c>。
+    /// 其它形态原样返回（幂等）。
+    /// <para>注意：本版（schema:2）**尚未**在写入侧调用它；接上是 4b 的事。</para>
+    /// </summary>
+    public static string NormalizeOptionId(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return id ?? "";
+        const string marker = ".options.";
+        var at = id.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return id;
+        var tail = id[(at + marker.Length)..];
+        return tail.Length == 0 ? id : tail;
+    }
+
+    /// <summary>
+    /// 检测"语义压平"：两个不同前缀的 id 归一后落到同一末段。
+    /// 归一本身是对的（选项 id 在末位），但压平必须可观察——
+    /// 否则就是"数字看起来对、事实被压平了"的又一个入口。
+    /// </summary>
+    public static List<(string Tail, string A, string B)> FindFlattenCollisions(IEnumerable<string?> rawIds)
+    {
+        var byTail = new Dictionary<string, string>(StringComparer.Ordinal);
+        var hits = new List<(string Tail, string A, string B)>();
+        foreach (var raw in rawIds)
+        {
+            if (string.IsNullOrEmpty(raw)) continue;
+            var tail = NormalizeOptionId(raw);
+            if (byTail.TryGetValue(tail, out var prev))
+            {
+                if (prev != raw) hits.Add((tail, prev, raw));
+            }
+            else byTail[tail] = raw;
+        }
+        return hits;
+    }
 }
 
 /// <summary>决策点的类别。<see cref="Other"/> 是兜底，必须显式，不许当成"未知"隐藏。</summary>

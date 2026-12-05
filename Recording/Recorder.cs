@@ -74,6 +74,8 @@ public static class Recorder
         public string? Title;       // 展示名，可升级（id -> 真标题）
         public string? Kind;
         public string? Key;         // 稳定键 = Id#Occurrence，本事件内唯一
+        /// <summary>归一前的原始 id（用于检测"压平"）。不参与序列化。</summary>
+        public string? RawId;
         public int Occurrence;      // 同一主键在本事件里第几次出现
     }
 
@@ -1039,6 +1041,7 @@ public static class Recorder
             if (BoolProp(o, "IsProceed")) continue; // 「前进」是翻页按钮，不是候选
             sawNonProceed = true;
 
+            var rawId = Str(o, "Id", "Key");
             var primary = PrimaryKeyOf(o);
             var title = OptionTitleOf(o);
 
@@ -1054,6 +1057,7 @@ public static class Recorder
                 var rec = new OptionRow
                 {
                     Id = primary,
+                    RawId = rawId,
                     Title = title ?? primary ?? "?",
                     Kind = null,
                     Occurrence = occ,
@@ -1865,7 +1869,24 @@ public static class Recorder
         // 1) 采集补救  2) 落盘（同一份快照）  3) 解析成只读 DTO  4) 纯投影渲染
         FlushCapture();
         Save();
-        var snap = RunSnapshot.Parse(SnapshotJson());
+        // schema 是硬门槛：读到不认识的版本 → 丢这张卡，但必须留痕（warnings + 控制台）。
+        RunSnapshot snap;
+        try
+        {
+            snap = RunSnapshot.Parse(SnapshotJson());
+        }
+        catch (SchemaUnsupportedException ex)
+        {
+            Warn($"share card dropped: {ex.Message}");
+            return new BetterHologram.Share.ShareCardData
+            {
+                Seed = "?",
+                Kicker = "快照无法解析",
+                Title = "版本不支持",
+                Meta = ex.Message,
+                Section = "原因",
+            };
+        }
         return ProjectSnapshot(snap);
     }
 

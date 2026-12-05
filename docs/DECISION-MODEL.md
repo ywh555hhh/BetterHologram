@@ -192,6 +192,20 @@ reason: no_hook | hook_not_fired | not_exposed | diff_ambiguous | parse_error
 但根因在写入侧。归一化需 `schema:4` + 旧数据迁移/兼容，**今天不做**，
 记录见 `docs/DATA-AUDIT.md` §8，触发条件是该节写的"观察一轮 viewer 效果"。
 
+## 8.6 语义压平必须留痕
+
+`NormalizeOptionId` 把 `A.options.B.options.C` 归一成 `C`（选项 id 永远在末位，这个取舍已确认）。
+代价：`X.options.Y` 与 `Z.options.Y` 在同一决策里会落到同一末段。
+
+`occurrence` 会把它们分到 `Y#0` / `Y#1`——但那只解决"技术上能分开"，**不解决"人不知道这里发生了压平"**。
+所以：
+
+- `DecisionSchema.FindFlattenCollisions(rawIds)` 检测"不同前缀 → 同一末段"，返回两条原始路径；
+- `Recorder.RebuildOptionKeys` 一旦命中就 `Warn("flatten: A 与 B 归一到 Y")`；
+- 报警挂在 `CurrentSchema >= 3`（归一化随 4b 生效），本版（2）不触发，但纯函数与用例已就位。
+
+理由：今天已经有三类"数字看起来对、事实被压平"的问题，语义压平是第四个入口，必须可观察。
+
 ## 9. 分步实现顺序（下一班开 C# 后）
 
 1. 引入 `Decision` / `Candidate` / `Missing` 三个类型 + `schema: 3` 写出（不动采集）。

@@ -131,6 +131,30 @@ internal static class T
         d4.Confidence = ConfidenceKind.Certain;
         Check("callback 允许 certain", d4.Confidence == ConfidenceKind.Certain);
 
+        // schema 是硬门槛：当前能读，当前+1 必须被拒（且带可读原因）
+        var okJson = @"{""schema"":2,""meta"":{""seed"":""X""},""floors"":[],""choices"":[],""shops"":[],""map"":[]}";
+        try
+        {
+            var okSnap = RunSnapshot.Parse(okJson);
+            Check("schema=2 可解析", okSnap.Meta.Seed == "X", okSnap.Meta.Seed);
+        }
+        catch (Exception ex) { Check("schema=2 可解析", false, ex.Message); }
+
+        var futureJson = okJson.Replace(@"""schema"":2", @"""schema"":3");
+        var rejected = false;
+        var reason = "";
+        try { RunSnapshot.Parse(futureJson); }
+        catch (SchemaUnsupportedException ex) { rejected = true; reason = ex.Message; }
+        catch (Exception ex) { reason = ex.GetType().Name; }
+        Check("schema=当前+1 被拒且原因含版本号", rejected && reason.Contains("schema=3"), reason);
+
+        // 压平检测：两个不同前缀归一成同一末段 → 必须报告，且带两条原始路径
+        var col = DecisionSchema.FindFlattenCollisions(new[] { "X.options.Y", "Z.options.Y" });
+        Check("压平被检测到", col.Count == 1);
+        Check("压平报告带两条原始路径",
+            col.Count == 1 && col[0].A == "X.options.Y" && col[0].B == "Z.options.Y" && col[0].Tail == "Y");
+        Check("同前缀不误报", DecisionSchema.FindFlattenCollisions(new[] { "A.options.Y#0", "A.options.Y#1" }).Count == 0);
+
         // 分类判据与 tools/classify-decisions.mjs 对齐
         Check("自动获得遗物 → granted", DecisionTaxonomy.IsGranted("relic", 0, "relic acquired"));
         Check("遗物 1 候选无 note → granted", DecisionTaxonomy.IsGranted("relic", 1, null));

@@ -1,6 +1,10 @@
 # SNAPSHOT-SCHEMA · `runs/<seed>.json` 字段契约（冻结）
 
-**版本**：`schema: 2`（`Recorder.BuildJson` 写死的常量）
+**版本**：`schema: 2`（`Recorder.BuildJson` 写死的常量，必须等于 `RunSnapshot.CurrentSchema`）
+
+> **`schema` 是硬门槛，不是标签。** `RunSnapshot.Parse` 读到 `schema > CurrentSchema` 会抛
+> `SchemaUnsupportedException`，分享卡被丢弃并 `Warn` 一条原因（进 `warnings[]`）。
+> 不是静默跳过，也不是"尽力解析"。每条版本抬升都必须同步这两个数。
 **状态**：**冻结**。此文件是 `Recording/RunSnapshot.cs`、`Share/ShareCardData.cs`、`viewer.html`
 三者之间的唯一契约。改字段 = 改本文件 + 改三处消费者，缺一不可。
 

@@ -7,8 +7,24 @@ namespace BetterHologram.Recording;
 /// 只读快照：渲染层唯一的输入。字段与 runs/&lt;seed&gt;.json 一一对应，
 /// 解析失败只丢这一张卡，不影响采集。
 /// </summary>
+/// <summary>快照版本不受支持。schema 是硬门槛，不是标签：读到不认识的版本必须丢卡并留痕。</summary>
+public sealed class SchemaUnsupportedException : Exception
+{
+    public int Found { get; }
+    public int Supported { get; }
+    public SchemaUnsupportedException(int found, int supported)
+        : base($"不支持的快照版本 schema={found}（本版最多支持 {supported}），已丢弃这张卡")
+    {
+        Found = found;
+        Supported = supported;
+    }
+}
+
 public sealed class RunSnapshot
 {
+    /// <summary>本版能读的最高 schema。写入侧 Recorder.BuildJson 必须与它一致。</summary>
+    public const int CurrentSchema = 2;
+
     public MetaSnap Meta = new();
     public List<FloorSnap> Floors = new();
     public List<ChoiceSnap> Choices = new();
@@ -86,6 +102,12 @@ public sealed class RunSnapshot
         var snap = new RunSnapshot();
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
+
+        // 版本必须是硬门槛：旧逻辑写了 schema 却没人读，等于版本号只是标签。
+        var schema = root.TryGetProperty("schema", out var sv) && sv.ValueKind == JsonValueKind.Number
+            ? sv.GetInt32()
+            : 0;
+        if (schema > CurrentSchema) throw new SchemaUnsupportedException(schema, CurrentSchema);
 
         if (root.TryGetProperty("meta", out var meta))
         {
