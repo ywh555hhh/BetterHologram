@@ -1,6 +1,11 @@
 # HOOKS · 游戏 Hook 全集与挂载覆盖
 
-**数据源**：游戏自带的 `sts2.xml`（XML 文档注释），不是反编译，也不依赖 SDK 或运行游戏。
+**数据源**（两条，脚本自动选）：
+
+1. **默认：`dotnet` 反射 `sts2.dll`** —— 拿到名字 / **返回类型** / 参数类型 / 所在类。
+   反射工程建在**系统临时目录**，不在仓库内；`tools/` 下若有 `.cs` 会被 mod 的默认 glob 编进 mod，所以绝不能放仓库里。
+2. **降级：解析 `sts2.xml`**（只有名字与参数，**没有返回类型**）—— `dotnet` 不可用时自动走这条。
+
 **生成方式**：`node tools/dump-hooks.mjs`（下面的生成区块由脚本重写，不要手改）。
 
 这份清单存在的唯一理由：回答「某个字段到底有没有 hook 能采到」。
@@ -15,259 +20,279 @@
 
 <!-- 本区块由 `node tools/dump-hooks.mjs` 生成，不要手改。 -->
 
-- Hook 方法总数：**154**（按方法名去重，含重载的签名合并显示）
-- Recorder 已挂：**17**（占 11.0%）
-- Probe 已观察：**12**（占 7.8%）
-- 分类分布：战斗 66 · 卡牌 26 · 其它 15 · 奖励 12 · 休息处 8 · 商店 7 · 地图 7 · 药水 6 · 事件 5 · 幕/层 2
-- Hook 之外的挂载：`NEventRoom.BeforeOptionChosen`
-- Recorder 里有、Hook 里没有的名字：无
-- Probe 里有、Hook 里没有的名字：无
+- 数据源：**dotnet 反射 `D:\steam_prog\steamapps\common\Slay the Spire 2\data_sts2_windows_x86_64\sts2.dll`**
+- Hook 方法名：**158**（重载合并为一行；含 Hook 之外单独挂载的 1 个）
+- Recorder 已挂：**17** 个在 Hook 上 ＋ **1** 个单独挂载（不在 Hook 类上）
+- Probe 已观察：**12**
+- 分类分布：战斗 68 · 卡牌 26 · 其它 17 · 奖励 12 · 休息处 8 · 商店 7 · 地图 7 · 药水 6 · 事件 5 · 幕/层 2
 
-| 方法 | 参数签名 | 分类 | Recorder | Probe |
-|---|---|---|---|---|
-| **幕/层** | | | | |
-| `AfterActEntered` | `(IRunState)` | 幕/层 | ✅ | — |
-| **其它** | | | | |
-| `AfterArrowDislodged` | `(ICombatState, ImpaledPower, ArrowSlot, PlayerChoiceContext, CardModel)` | 其它 | — | — |
-| `AfterArrowImpaled` | `(ICombatState, ImpaledPower, ArrowSlot, PlayerChoiceContext, CardModel)` | 其它 | — | — |
-| `AfterArrowShot` | `(ICombatState, Player, ArrowSlot, PlayerChoiceContext, CardModel)` | 其它 | — | — |
-| **战斗** | | | | |
-| `AfterAttack` | `(ICombatState, PlayerChoiceContext, AttackCommand)` | 战斗 | — | — |
-| **其它** | | | | |
-| `AfterAutoPostPlayPhaseEntered` | `(HookPlayerChoiceContext, ICombatState, Player)` | 其它 | — | — |
-| `AfterAutoPrePlayPhaseEntered` | `(HookPlayerChoiceContext, ICombatState, Player)` | 其它 | — | — |
-| **战斗** | | | | |
-| `AfterBlockBroken` | `(ICombatState, PlayerChoiceContext, Creature, Creature)` | 战斗 | — | — |
-| `AfterBlockCleared` | `(ICombatState, Creature)` | 战斗 | — | — |
-| `AfterBlockGained` | `(ICombatState, Creature, Decimal, ValueProp, CardModel)` | 战斗 | — | — |
-| **卡牌** | | | | |
-| `AfterCardChangedPiles` | `(IRunState, ICombatState, CardModel, PileType, AbstractModel)` | 卡牌 | — | — |
-| `AfterCardDiscarded` | `(ICombatState, PlayerChoiceContext, CardModel)` | 卡牌 | — | — |
-| `AfterCardDrawn` | `(ICombatState, PlayerChoiceContext, CardModel, Boolean)` | 卡牌 | — | — |
-| `AfterCardEnteredCombat` | `(ICombatState, CardModel)` | 卡牌 | — | — |
-| `AfterCardExhausted` | `(ICombatState, PlayerChoiceContext, CardModel, Boolean)` | 卡牌 | — | — |
-| `AfterCardGeneratedForCombat` | `(ICombatState, CardModel, Player)` | 卡牌 | — | — |
-| `AfterCardPlayed` | `(ICombatState, PlayerChoiceContext, CardPlay)` | 卡牌 | — | — |
-| **战斗** | | | | |
-| `AfterCombatEnd` | `(IRunState, ICombatState, CombatRoom)` | 战斗 | — | — |
-| `AfterCombatVictory` | `(IRunState, ICombatState, CombatRoom)` | 战斗 | — | — |
-| `AfterCreatureAddedToCombat` | `(ICombatState, Creature)` | 战斗 | — | — |
-| **其它** | | | | |
-| `AfterCurrentHpChanged` | `(IRunState, ICombatState, Creature, Decimal)` | 其它 | — | — |
-| **战斗** | | | | |
-| `AfterDamageGiven` | `(PlayerChoiceContext, ICombatState, Creature, DamageResult, ValueProp, Creature, CardModel)` | 战斗 | — | — |
-| `AfterDamageReceived` | `(PlayerChoiceContext, IRunState, ICombatState, Creature, DamageResult, ValueProp, Creature, CardModel)` | 战斗 | — | — |
-| `AfterDeath` | `(IRunState, ICombatState, Creature, CardModel, Boolean, Single)` | 战斗 | — | — |
-| `AfterDiedToDoom` | `(ICombatState, IReadOnlyList<Creature>)` | 战斗 | — | — |
-| `AfterEnergyReset` | `(ICombatState, Player)` | 战斗 | — | — |
-| `AfterEnergySpent` | `(ICombatState, CardModel, Int32)` | 战斗 | — | — |
-| **卡牌** | | | | |
-| `AfterFlush` | `(ICombatState, Player, PlayerChoiceContext, IReadOnlyCollection<CardModel>, IReadOnlyCollection<CardModel>)` | 卡牌 | — | — |
-| `AfterForge` | `(ICombatState, Decimal, Player, AbstractModel)` | 卡牌 | — | — |
-| **其它** | | | | |
-| `AfterGoldGained` | `(IRunState, Player)` | 其它 | — | — |
-| **卡牌** | | | | |
-| `AfterHandEmptied` | `(ICombatState, PlayerChoiceContext, Player)` | 卡牌 | — | — |
-| **商店** | | | | |
-| `AfterItemPurchased` | `(IRunState, Player, MerchantEntry, Int32)` | 商店 | ✅ | ✅ |
-| **地图** | | | | |
-| `AfterMapGenerated` | `(IRunState, ActMap, Int32)` | 地图 | ✅ | — |
-| **战斗** | | | | |
-| `AfterModifyingBlockAmount` | `(ICombatState, Decimal, CardModel, CardPlay, IEnumerable<AbstractModel>)` | 战斗 | — | — |
-| **卡牌** | | | | |
-| `AfterModifyingCardPlayCount` | `(ICombatState, CardModel, IEnumerable<AbstractModel>)` | 卡牌 | — | — |
-| **奖励** | | | | |
-| `AfterModifyingCardRewardOptions` | `(IRunState, IEnumerable<AbstractModel>)` | 奖励 | ✅ | ✅ |
-| **战斗** | | | | |
-| `AfterModifyingDamageAmount` | `(IRunState, ICombatState, CardModel, IEnumerable<AbstractModel>)` | 战斗 | — | — |
-| `AfterModifyingEnergyGain` | `(ICombatState, IEnumerable<AbstractModel>)` | 战斗 | — | — |
-| **其它** | | | | |
-| `AfterModifyingGoldGained` | `(IRunState, ICombatState, IEnumerable<AbstractModel>, Player, Decimal)` | 其它 | — | — |
-| **卡牌** | | | | |
-| `AfterModifyingHandDraw` | `(ICombatState, IEnumerable<AbstractModel>)` | 卡牌 | — | — |
-| **战斗** | | | | |
-| `AfterModifyingHpLostAfterOsty` | `(IRunState, ICombatState, IEnumerable<AbstractModel>)` | 战斗 | — | — |
-| `AfterModifyingHpLostBeforeOsty` | `(IRunState, ICombatState, IEnumerable<AbstractModel>)` | 战斗 | — | — |
-| `AfterModifyingOrbPassiveTriggerCount` | `(ICombatState, OrbModel, IEnumerable<AbstractModel>)` | 战斗 | — | — |
-| `AfterModifyingPowerAmountGiven` | `(ICombatState, IEnumerable<AbstractModel>, PowerModel)` | 战斗 | — | — |
-| `AfterModifyingPowerAmountReceived` | `(ICombatState, IEnumerable<AbstractModel>, PowerModel)` | 战斗 | — | — |
-| **奖励** | | | | |
-| `AfterModifyingRewards` | `(IRunState, IEnumerable<AbstractModel>)` | 奖励 | — | — |
-| **战斗** | | | | |
-| `AfterOrbChanneled` | `(ICombatState, PlayerChoiceContext, Player, OrbModel)` | 战斗 | — | — |
-| `AfterOrbEvoked` | `(PlayerChoiceContext, ICombatState, OrbModel, IEnumerable<Creature>)` | 战斗 | — | — |
-| `AfterOstyRevived` | `(ICombatState, Creature)` | 战斗 | — | — |
-| `AfterPlayerTurnStart` | `(ICombatState, PlayerChoiceContext, Player)` | 战斗 | — | — |
-| **药水** | | | | |
-| `AfterPotionDiscarded` | `(IRunState, ICombatState, PotionModel)` | 药水 | ✅ | — |
-| `AfterPotionProcured` | `(IRunState, ICombatState, PotionModel)` | 药水 | ✅ | — |
-| `AfterPotionUsed` | `(IRunState, ICombatState, PotionModel, Creature)` | 药水 | ✅ | — |
-| **战斗** | | | | |
-| `AfterPowerAmountChanged` | `(ICombatState, PlayerChoiceContext, PowerModel, Decimal, Creature, CardModel)` | 战斗 | — | — |
-| **事件** | | | | |
-| `AfterPreventingBlockClear` | `(ICombatState, AbstractModel, Creature)` | 事件 | — | — |
-| `AfterPreventingDeath` | `(IRunState, ICombatState, AbstractModel, Creature)` | 事件 | — | — |
-| `AfterPreventingDraw` | `(ICombatState, AbstractModel)` | 事件 | — | — |
-| **休息处** | | | | |
-| `AfterRestSiteHeal` | `(IRunState, Player, Boolean)` | 休息处 | ✅ | — |
-| `AfterRestSiteSmith` | `(IRunState, Player)` | 休息处 | ✅ | — |
-| **奖励** | | | | |
-| `AfterRewardTaken` | `(IRunState, Player, Reward)` | 奖励 | ✅ | ✅ |
-| **其它** | | | | |
-| `AfterRoomEntered` | `(IRunState, AbstractRoom)` | 其它 | ✅ | ✅ |
-| **卡牌** | | | | |
-| `AfterShuffle` | `(ICombatState, PlayerChoiceContext, Player)` | 卡牌 | — | — |
-| **战斗** | | | | |
-| `AfterSideTurnEnd` | `(ICombatState, CombatSide, IEnumerable<Creature>)` | 战斗 | — | — |
-| `AfterSideTurnStart` | `(ICombatState, CombatSide, IReadOnlyList<Creature>)` | 战斗 | — | — |
-| `AfterStarsGained` | `(ICombatState, Int32, Player)` | 战斗 | — | — |
-| `AfterStarsSpent` | `(ICombatState, Int32, Player)` | 战斗 | — | — |
-| `AfterSummon` | `(ICombatState, PlayerChoiceContext, Player, Decimal)` | 战斗 | — | — |
-| `AfterTakingExtraTurn` | `(ICombatState, Player, AbstractModel)` | 战斗 | — | — |
-| **幕/层** | | | | |
-| `BeforeActEntered` | `(IRunState)` | 幕/层 | — | — |
-| **战斗** | | | | |
-| `BeforeAttack` | `(ICombatState, AttackCommand)` | 战斗 | — | — |
-| `BeforeBlockGained` | `(ICombatState, Creature, Decimal, ValueProp, CardModel)` | 战斗 | — | — |
-| **卡牌** | | | | |
-| `BeforeCardAutoPlayed` | `(ICombatState, CardModel, Creature, AutoPlayType)` | 卡牌 | — | — |
-| `BeforeCardPlayed` | `(ICombatState, CardPlay)` | 卡牌 | — | — |
-| `BeforeCardRemoved` | `(IRunState, CardModel)` | 卡牌 | — | — |
-| **奖励** | | | | |
-| `BeforeCombatRewardOffered` | `(RewardsSet, IRunState, CombatRoom)` | 奖励 | ✅ | ✅ |
-| **战斗** | | | | |
-| `BeforeCombatStart` | `(IRunState, ICombatState)` | 战斗 | — | — |
-| `BeforeDamageReceived` | `(PlayerChoiceContext, IRunState, ICombatState, Creature, Decimal, ValueProp, Creature, CardModel)` | 战斗 | — | — |
-| `BeforeDeath` | `(IRunState, ICombatState, Creature)` | 战斗 | — | — |
-| **卡牌** | | | | |
-| `BeforeFlush` | `(ICombatState, Player)` | 卡牌 | — | — |
-| `BeforeHandDraw` | `(ICombatState, Player, PlayerChoiceContext)` | 卡牌 | — | — |
-| **药水** | | | | |
-| `BeforePotionUsed` | `(IRunState, ICombatState, PotionModel, Creature)` | 药水 | — | — |
-| **战斗** | | | | |
-| `BeforePowerAmountChanged` | `(ICombatState, PowerModel, Decimal, Creature, Creature, CardModel)` | 战斗 | — | — |
-| **其它** | | | | |
-| `BeforeRoomEntered` | `(IRunState, AbstractRoom)` | 其它 | ✅ | ✅ |
-| **战斗** | | | | |
-| `BeforeSideTurnEnd` | `(ICombatState, CombatSide, IEnumerable<Creature>)` | 战斗 | — | — |
-| `BeforeSideTurnStart` | `(ICombatState, CombatSide, IReadOnlyList<Creature>)` | 战斗 | — | — |
-| `IterateCombatHookListeners` | `(ICombatState)` | 战斗 | — | — |
-| `ModifyAttackHitCount` | `(ICombatState, AttackCommand, Int32)` | 战斗 | — | — |
-| `ModifyBlock` | `(ICombatState, Creature, Decimal, ValueProp, CardModel, CardPlay, IEnumerable<AbstractModel>@)` | 战斗 | — | — |
-| **卡牌** | | | | |
-| `ModifyCardBeingAddedToDeck` | `(IRunState, CardModel, List<AbstractModel>@)` | 卡牌 | — | — |
-| `ModifyCardPlayCount` | `(ICombatState, CardModel, Int32, Creature, List<AbstractModel>@)` | 卡牌 | — | — |
-| `ModifyCardPlayResultLocation` | `(ICombatState, CardModel, Boolean, ResourceInfo, CardLocation, IEnumerable<AbstractModel>@)` | 卡牌 | — | — |
-| **奖励** | | | | |
-| `ModifyCardRewardAlternatives` | `(IRunState, Player, CardReward, List<CardRewardAlternative>)` | 奖励 | ✅ | ✅ |
-| `ModifyCardRewardCreationOptions` | `(IRunState, Player, CardCreationOptions)` | 奖励 | — | — |
-| `ModifyCardRewardUpgradeOdds` | `(IRunState, Player, CardModel, Decimal)` | 奖励 | — | — |
-| **战斗** | | | | |
-| `ModifyDamage` | `(IRunState, ICombatState, Creature, Creature, Decimal, ValueProp, CardModel, CardPlay, ModifyDamageHookType, CardPreviewMode, IEnumerable<AbstractModel>@)` | 战斗 | — | — |
-| `ModifyEnergyCostInCombat` | `(ICombatState, CardModel, Decimal)` | 战斗 | — | — |
-| `ModifyEnergyGain` | `(ICombatState, Player, Decimal, IEnumerable<AbstractModel>@)` | 战斗 | — | — |
-| **休息处** | | | | |
-| `ModifyExtraRestSiteHealText` | `(IRunState, Player, IReadOnlyList<LocString>)` | 休息处 | — | — |
-| `ModifyExtraRestSiteMendText` | `(IRunState, Player, IReadOnlyList<LocString>)` | 休息处 | — | — |
-| **地图** | | | | |
-| `ModifyGeneratedMap` | `(IRunState, ActMap, Int32)` | 地图 | — | — |
-| `ModifyGeneratedMapLate` | `(IRunState, ActMap, Int32)` | 地图 | — | — |
-| **其它** | | | | |
-| `ModifyGoldGained` | `(IRunState, ICombatState, Decimal, Player, IEnumerable<AbstractModel>@)` | 其它 | — | — |
-| **卡牌** | | | | |
-| `ModifyHandDraw` | `(ICombatState, Player, Decimal, IEnumerable<AbstractModel>@)` | 卡牌 | — | — |
-| **其它** | | | | |
-| `ModifyHpLost` | `(IRunState, ICombatState, Creature, Decimal, ValueProp, Creature, CardModel, HpLossHookPhase, IEnumerable<AbstractModel>@)` | 其它 | — | — |
-| **战斗** | | | | |
-| `ModifyKeywordsInCombat` | `(ICombatState, CardModel, ISet<CardKeyword>)` | 战斗 | — | — |
-| `ModifyMaxEnergy` | `(ICombatState, Player, Decimal)` | 战斗 | — | — |
-| **商店** | | | | |
-| `ModifyMerchantCardCreationResults` | `(IRunState, Player, List<CardCreationResult>)` | 商店 | — | — |
-| `ModifyMerchantCardPool` | `(IRunState, Player, IEnumerable<CardModel>)` | 商店 | — | — |
-| `ModifyMerchantCardRarity` | `(IRunState, Player, CardRarity)` | 商店 | — | — |
-| `ModifyMerchantPrice` | `(IRunState, Player, MerchantEntry, Decimal)` | 商店 | ✅ | ✅ |
-| **事件** | | | | |
-| `ModifyNextEvent` | `(IRunState, EventModel)` | 事件 | — | — |
-| **地图** | | | | |
-| `ModifyOddsIncreaseForUnrolledRoomType` | `(IRunState, RoomType, Single)` | 地图 | — | — |
-| **战斗** | | | | |
-| `ModifyOrbPassiveTriggerCount` | `(ICombatState, OrbModel, Int32, List<AbstractModel>@)` | 战斗 | — | — |
-| `ModifyOrbValue` | `(ICombatState, OrbModel, Decimal)` | 战斗 | — | — |
-| `ModifyPowerAmountGiven` | `(ICombatState, PowerModel, Creature, Decimal, Creature, CardModel, IEnumerable<AbstractModel>@)` | 战斗 | — | — |
-| `ModifyPowerAmountReceived` | `(ICombatState, PowerModel, Creature, Decimal, Creature, IEnumerable<AbstractModel>@)` | 战斗 | — | — |
-| `ModifyPreBlockDamageTarget` | `(ICombatState, Creature, Decimal, ValueProp, Creature)` | 战斗 | — | — |
-| **休息处** | | | | |
-| `ModifyRestSiteHealAmount` | `(IRunState, Creature, Decimal)` | 休息处 | — | — |
-| `ModifyRestSiteHealRewards` | `(IRunState, Player, List<Reward>, Boolean)` | 休息处 | — | ✅ |
-| `ModifyRestSiteOptions` | `(IRunState, Player, ICollection<RestSiteOption>)` | 休息处 | ✅ | — |
-| **奖励** | | | | |
-| `ModifyRewards` | `(IRunState, Player, List<Reward>, AbstractRoom)` | 奖励 | — | ✅ |
-| **卡牌** | | | | |
-| `ModifyShuffleOrder` | `(ICombatState, Player, List<CardModel>, Boolean)` | 卡牌 | — | — |
-| **战斗** | | | | |
-| `ModifyStarCost` | `(ICombatState, CardModel, Decimal)` | 战斗 | — | — |
-| `ModifySummonAmount` | `(ICombatState, Player, Decimal, AbstractModel)` | 战斗 | — | — |
-| `ModifyUnblockedDamageTarget` | `(ICombatState, Creature, Decimal, ValueProp, Creature)` | 战斗 | — | — |
-| **地图** | | | | |
-| `ModifyUnknownMapPointRoomTypes` | `(IRunState, IReadOnlySet<RoomType>)` | 地图 | — | — |
-| **卡牌** | | | | |
-| `ShouldAddToDeck` | `(IRunState, CardModel, AbstractModel@)` | 卡牌 | — | — |
-| **其它** | | | | |
-| `ShouldAfflict` | `(ICombatState, CardModel, AfflictionModel)` | 其它 | — | — |
-| **事件** | | | | |
-| `ShouldAllowAncient` | `(IRunState, Player, AncientEventModel)` | 事件 | — | — |
-| **地图** | | | | |
-| `ShouldAllowFreeTravel` | `(IRunState)` | 地图 | — | — |
-| **战斗** | | | | |
-| `ShouldAllowHitting` | `(ICombatState, Creature)` | 战斗 | — | — |
-| **商店** | | | | |
-| `ShouldAllowMerchantCardRemoval` | `(IRunState, Player)` | 商店 | — | ✅ |
-| **奖励** | | | | |
-| `ShouldAllowSelectingMoreCardRewards` | `(IRunState, Player, CardReward)` | 奖励 | — | — |
-| **战斗** | | | | |
-| `ShouldAllowTargeting` | `(ICombatState, Creature, AbstractModel@)` | 战斗 | — | — |
-| `ShouldClearBlock` | `(ICombatState, Creature, AbstractModel@)` | 战斗 | — | — |
-| `ShouldCreatureBeRemovedFromCombatAfterDeath` | `(ICombatState, Creature)` | 战斗 | — | — |
-| `ShouldDie` | `(IRunState, ICombatState, Creature, AbstractModel@)` | 战斗 | — | — |
-| **休息处** | | | | |
-| `ShouldDisableRemainingRestSiteOptions` | `(IRunState, Player)` | 休息处 | — | — |
-| **卡牌** | | | | |
-| `ShouldDraw` | `(ICombatState, Player, Boolean, AbstractModel@)` | 卡牌 | — | — |
-| **其它** | | | | |
-| `ShouldEtherealTrigger` | `(ICombatState, CardModel)` | 其它 | — | — |
-| **卡牌** | | | | |
-| `ShouldFlush` | `(ICombatState, Player)` | 卡牌 | — | — |
-| **药水** | | | | |
-| `ShouldForcePotionReward` | `(IRunState, Player, RoomType)` | 药水 | — | — |
-| **战斗** | | | | |
-| `ShouldGainStars` | `(ICombatState, Decimal, Player)` | 战斗 | — | — |
-| **奖励** | | | | |
-| `ShouldGenerateTreasure` | `(IRunState, Player)` | 奖励 | — | — |
-| **战斗** | | | | |
-| `ShouldPayExcessEnergyCostWithStars` | `(ICombatState, Player)` | 战斗 | — | — |
-| **其它** | | | | |
-| `ShouldPlay` | `(ICombatState, CardModel, AbstractModel@, AutoPlayType)` | 其它 | — | — |
-| **战斗** | | | | |
-| `ShouldPlayerResetEnergy` | `(ICombatState, Player)` | 战斗 | — | — |
-| **地图** | | | | |
-| `ShouldProceedToNextMapPoint` | `(IRunState)` | 地图 | — | — |
-| **药水** | | | | |
-| `ShouldProcurePotion` | `(IRunState, ICombatState, PotionModel, Player)` | 药水 | — | — |
-| **商店** | | | | |
-| `ShouldRefillMerchantEntry` | `(IRunState, MerchantEntry, Player)` | 商店 | — | — |
-| **战斗** | | | | |
-| `ShouldStopCombatFromEnding` | `(ICombatState)` | 战斗 | — | — |
-| `ShouldTakeExtraTurn` | `(ICombatState, Player, AbstractModel@)` | 战斗 | — | — |
-| **奖励** | | | | |
-| `TryModifyCardRewardOptions` | `(IRunState, Player, List<CardCreationResult>, CardCreationOptions, List<AbstractModel>@)` | 奖励 | ✅ | ✅ |
-| `TryReplaceDefaultRoomRewards` | `(IRunState, Player, List<Reward>, AbstractRoom)` | 奖励 | — | — |
-| `BeforeOptionChosen` *(NEventRoom)* | — | 事件 | ✅ 特殊 | — |
+### 三方对照：名字对不上的地方
+
+- Recorder 里有、Hook 与 NEventRoom 都没有：**无**
+- Probe 里有、Hook 与 NEventRoom 都没有：**无**
+- 单独挂载（不在 Hook 类上）：`BeforeOptionChosen`
+- Hook 有、Recorder 未挂：**139** 个（绝大多数是战斗内的伤害/能量回调，对"记录抉择"无价值）
+
+| 方法 | 返回 | 参数签名 | 所在类 | 分类 | Recorder | Probe |
+|---|---|---|---|---|---|---|
+| **幕/层** | | | | | | |
+| `AfterActEntered` | Task | (IRunState) | Hook | 幕/层 | ✅ | — |
+| **其它** | | | | | | |
+| `AfterArrowDislodged` | Task | (ICombatState, ImpaledPower, ArrowSlot, PlayerChoiceContext, CardModel) | Hook | 其它 | — | — |
+| `AfterArrowImpaled` | Task | (ICombatState, ImpaledPower, ArrowSlot, PlayerChoiceContext, CardModel) | Hook | 其它 | — | — |
+| `AfterArrowShot` | Task | (ICombatState, Player, ArrowSlot, PlayerChoiceContext, CardModel) | Hook | 其它 | — | — |
+| **战斗** | | | | | | |
+| `AfterAttack` | Task | (ICombatState, PlayerChoiceContext, AttackCommand) | Hook | 战斗 | — | — |
+| **其它** | | | | | | |
+| `AfterAutoPostPlayPhaseEntered` | Task | (HookPlayerChoiceContext, ICombatState, Player) | Hook | 其它 | — | — |
+| `AfterAutoPrePlayPhaseEntered` | Task | (HookPlayerChoiceContext, ICombatState, Player) | Hook | 其它 | — | — |
+| **战斗** | | | | | | |
+| `AfterBlockBroken` | Task | (ICombatState, PlayerChoiceContext, Creature, Creature) | Hook | 战斗 | — | — |
+| `AfterBlockCleared` | Task | (ICombatState, Creature) | Hook | 战斗 | — | — |
+| `AfterBlockGained` | Task | (ICombatState, Creature, Decimal, ValueProp, CardModel) | Hook | 战斗 | — | — |
+| **卡牌** | | | | | | |
+| `AfterCardChangedPiles` | Task | (IRunState, ICombatState, CardModel, PileType, AbstractModel) | Hook | 卡牌 | — | — |
+| `AfterCardDiscarded` | Task | (ICombatState, PlayerChoiceContext, CardModel) | Hook | 卡牌 | — | — |
+| `AfterCardDrawn` | Task | (ICombatState, PlayerChoiceContext, CardModel, Boolean) | Hook | 卡牌 | — | — |
+| `AfterCardEnteredCombat` | Task | (ICombatState, CardModel) | Hook | 卡牌 | — | — |
+| `AfterCardExhausted` | Task | (ICombatState, PlayerChoiceContext, CardModel, Boolean) | Hook | 卡牌 | — | — |
+| `AfterCardGeneratedForCombat` | Task | (ICombatState, CardModel, Player) | Hook | 卡牌 | — | — |
+| `AfterCardPlayed` | Task | (ICombatState, PlayerChoiceContext, CardPlay) | Hook | 卡牌 | — | — |
+| **战斗** | | | | | | |
+| `AfterCombatEnd` | Task | (IRunState, ICombatState, CombatRoom) | Hook | 战斗 | — | — |
+| `AfterCombatVictory` | Task | (IRunState, ICombatState, CombatRoom) | Hook | 战斗 | — | — |
+| `AfterCreatureAddedToCombat` | Task | (ICombatState, Creature) | Hook | 战斗 | — | — |
+| **其它** | | | | | | |
+| `AfterCurrentHpChanged` | Task | (IRunState, ICombatState, Creature, Decimal) | Hook | 其它 | — | — |
+| **战斗** | | | | | | |
+| `AfterDamageGiven` | Task | (PlayerChoiceContext, ICombatState, Creature, DamageResult, ValueProp, Creature, CardModel) | Hook | 战斗 | — | — |
+| `AfterDamageReceived` | Task | (PlayerChoiceContext, IRunState, ICombatState, Creature, DamageResult, ValueProp, Creature, CardModel) | Hook | 战斗 | — | — |
+| `AfterDeath` | Task | (IRunState, ICombatState, Creature, CardModel, Boolean, Single) | Hook | 战斗 | — | — |
+| `AfterDiedToDoom` | Task | (ICombatState, IReadOnlyList<>) | Hook | 战斗 | — | — |
+| `AfterEnergyReset` | Task | (ICombatState, Player) | Hook | 战斗 | — | — |
+| `AfterEnergySpent` | Task | (ICombatState, CardModel, Int32) | Hook | 战斗 | — | — |
+| **卡牌** | | | | | | |
+| `AfterFlush` | Task | (ICombatState, Player, PlayerChoiceContext, IReadOnlyCollection<>, IReadOnlyCollection<>) | Hook | 卡牌 | — | — |
+| `AfterForge` | Task | (ICombatState, Decimal, Player, AbstractModel) | Hook | 卡牌 | — | — |
+| **其它** | | | | | | |
+| `AfterGoldGained` | Task | (IRunState, Player) | Hook | 其它 | — | — |
+| **卡牌** | | | | | | |
+| `AfterHandEmptied` | Task | (ICombatState, PlayerChoiceContext, Player) | Hook | 卡牌 | — | — |
+| **商店** | | | | | | |
+| `AfterItemPurchased` | Task | (IRunState, Player, MerchantEntry, Int32) | Hook | 商店 | ✅ | ✅ |
+| **地图** | | | | | | |
+| `AfterMapGenerated` | Task | (IRunState, ActMap, Int32) | Hook | 地图 | ✅ | — |
+| **战斗** | | | | | | |
+| `AfterModifyingBlockAmount` | Task | (ICombatState, Decimal, CardModel, CardPlay, IEnumerable<>) | Hook | 战斗 | — | — |
+| **卡牌** | | | | | | |
+| `AfterModifyingCardPlayCount` | Task | (ICombatState, CardModel, IEnumerable<>) | Hook | 卡牌 | — | — |
+| **奖励** | | | | | | |
+| `AfterModifyingCardRewardOptions` | Task | (IRunState, IEnumerable<>) | Hook | 奖励 | ✅ | ✅ |
+| **战斗** | | | | | | |
+| `AfterModifyingDamageAmount` | Task | (IRunState, ICombatState, CardModel, IEnumerable<>) | Hook | 战斗 | — | — |
+| `AfterModifyingEnergyGain` | Task | (ICombatState, IEnumerable<>) | Hook | 战斗 | — | — |
+| **其它** | | | | | | |
+| `AfterModifyingGoldGained` | Task | (IRunState, ICombatState, IEnumerable<>, Player, Decimal) | Hook | 其它 | — | — |
+| **卡牌** | | | | | | |
+| `AfterModifyingHandDraw` | Task | (ICombatState, IEnumerable<>) | Hook | 卡牌 | — | — |
+| **战斗** | | | | | | |
+| `AfterModifyingHpLostAfterOsty` | Task | (IRunState, ICombatState, IEnumerable<>) | Hook | 战斗 | — | — |
+| `AfterModifyingHpLostBeforeOsty` | Task | (IRunState, ICombatState, IEnumerable<>) | Hook | 战斗 | — | — |
+| `AfterModifyingOrbPassiveTriggerCount` | Task | (ICombatState, OrbModel, IEnumerable<>) | Hook | 战斗 | — | — |
+| `AfterModifyingPowerAmountGiven` | Task | (ICombatState, IEnumerable<>, PowerModel) | Hook | 战斗 | — | — |
+| `AfterModifyingPowerAmountReceived` | Task | (ICombatState, IEnumerable<>, PowerModel) | Hook | 战斗 | — | — |
+| **奖励** | | | | | | |
+| `AfterModifyingRewards` | Task | (IRunState, IEnumerable<>) | Hook | 奖励 | — | — |
+| **战斗** | | | | | | |
+| `AfterOrbChanneled` | Task | (ICombatState, PlayerChoiceContext, Player, OrbModel) | Hook | 战斗 | — | — |
+| `AfterOrbEvoked` | Task | (PlayerChoiceContext, ICombatState, OrbModel, IEnumerable<>) | Hook | 战斗 | — | — |
+| `AfterOstyRevived` | Task | (ICombatState, Creature) | Hook | 战斗 | — | — |
+| `AfterPlayerTurnStart` | Task | (ICombatState, PlayerChoiceContext, Player) | Hook | 战斗 | — | — |
+| **药水** | | | | | | |
+| `AfterPotionDiscarded` | Task | (IRunState, ICombatState, PotionModel) | Hook | 药水 | ✅ | — |
+| `AfterPotionProcured` | Task | (IRunState, ICombatState, PotionModel) | Hook | 药水 | ✅ | — |
+| `AfterPotionUsed` | Task | (IRunState, ICombatState, PotionModel, Creature) | Hook | 药水 | ✅ | — |
+| **战斗** | | | | | | |
+| `AfterPowerAmountChanged` | Task | (ICombatState, PlayerChoiceContext, PowerModel, Decimal, Creature, CardModel) | Hook | 战斗 | — | — |
+| **事件** | | | | | | |
+| `AfterPreventingBlockClear` | Task | (ICombatState, AbstractModel, Creature) | Hook | 事件 | — | — |
+| `AfterPreventingDeath` | Task | (IRunState, ICombatState, AbstractModel, Creature) | Hook | 事件 | — | — |
+| `AfterPreventingDraw` | Task | (ICombatState, AbstractModel) | Hook | 事件 | — | — |
+| **休息处** | | | | | | |
+| `AfterRestSiteHeal` | Task | (IRunState, Player, Boolean) | Hook | 休息处 | ✅ | — |
+| `AfterRestSiteSmith` | Task | (IRunState, Player) | Hook | 休息处 | ✅ | — |
+| **奖励** | | | | | | |
+| `AfterRewardTaken` | Task | (IRunState, Player, Reward) | Hook | 奖励 | ✅ | ✅ |
+| **其它** | | | | | | |
+| `AfterRoomEntered` | Task | (IRunState, AbstractRoom) | Hook | 其它 | ✅ | ✅ |
+| **卡牌** | | | | | | |
+| `AfterShuffle` | Task | (ICombatState, PlayerChoiceContext, Player) | Hook | 卡牌 | — | — |
+| **战斗** | | | | | | |
+| `AfterSideTurnEnd` | Task | (ICombatState, CombatSide, IEnumerable<>) | Hook | 战斗 | — | — |
+| `AfterSideTurnStart` | Task | (ICombatState, CombatSide, IReadOnlyList<>) | Hook | 战斗 | — | — |
+| `AfterStarsGained` | Task | (ICombatState, Int32, Player) | Hook | 战斗 | — | — |
+| `AfterStarsSpent` | Task | (ICombatState, Int32, Player) | Hook | 战斗 | — | — |
+| `AfterSummon` | Task | (ICombatState, PlayerChoiceContext, Player, Decimal) | Hook | 战斗 | — | — |
+| `AfterTakingExtraTurn` | Task | (ICombatState, Player, AbstractModel) | Hook | 战斗 | — | — |
+| **幕/层** | | | | | | |
+| `BeforeActEntered` | Task | (IRunState) | Hook | 幕/层 | — | — |
+| **战斗** | | | | | | |
+| `BeforeAttack` | Task | (ICombatState, AttackCommand) | Hook | 战斗 | — | — |
+| `BeforeBlockGained` | Task | (ICombatState, Creature, Decimal, ValueProp, CardModel) | Hook | 战斗 | — | — |
+| **卡牌** | | | | | | |
+| `BeforeCardAutoPlayed` | Task | (ICombatState, CardModel, Creature, AutoPlayType) | Hook | 卡牌 | — | — |
+| `BeforeCardPlayed` | Task | (ICombatState, CardPlay) | Hook | 卡牌 | — | — |
+| `BeforeCardRemoved` | Task | (IRunState, CardModel) | Hook | 卡牌 | — | — |
+| **奖励** | | | | | | |
+| `BeforeCombatRewardOffered` | Task | (RewardsSet, IRunState, CombatRoom) | Hook | 奖励 | ✅ | ✅ |
+| **战斗** | | | | | | |
+| `BeforeCombatStart` | Task | (IRunState, ICombatState) | Hook | 战斗 | — | — |
+| `BeforeDamageReceived` | Task | (PlayerChoiceContext, IRunState, ICombatState, Creature, Decimal, ValueProp, Creature, CardModel) | Hook | 战斗 | — | — |
+| `BeforeDeath` | Task | (IRunState, ICombatState, Creature) | Hook | 战斗 | — | — |
+| **卡牌** | | | | | | |
+| `BeforeFlush` | Task | (ICombatState, Player) | Hook | 卡牌 | — | — |
+| `BeforeHandDraw` | Task | (ICombatState, Player, PlayerChoiceContext) | Hook | 卡牌 | — | — |
+| **其它** | | | | | | |
+| `BeforeOptionChosen` | Task | (EventOption) | NEventRoom | 其它 | — | — |
+| **药水** | | | | | | |
+| `BeforePotionUsed` | Task | (IRunState, ICombatState, PotionModel, Creature) | Hook | 药水 | — | — |
+| **战斗** | | | | | | |
+| `BeforePowerAmountChanged` | Task | (ICombatState, PowerModel, Decimal, Creature, Creature, CardModel) | Hook | 战斗 | — | — |
+| **其它** | | | | | | |
+| `BeforeRoomEntered` | Task | (IRunState, AbstractRoom) | Hook | 其它 | ✅ | ✅ |
+| **战斗** | | | | | | |
+| `BeforeSideTurnEnd` | Task | (ICombatState, CombatSide, IEnumerable<>) | Hook | 战斗 | — | — |
+| `BeforeSideTurnStart` | Task | (ICombatState, CombatSide, IReadOnlyList<>) | Hook | 战斗 | — | — |
+| `IterateCombatHookListeners` | IEnumerable<> | (ICombatState) | Hook | 战斗 | — | — |
+| `ModifyAttackHitCount` | Decimal | (ICombatState, AttackCommand, Int32) | Hook | 战斗 | — | — |
+| `ModifyBlock` | Decimal | (ICombatState, Creature, Decimal, ValueProp, CardModel, CardPlay, IEnumerable<>&) | Hook | 战斗 | — | — |
+| **卡牌** | | | | | | |
+| `ModifyCardBeingAddedToDeck` | CardModel | (IRunState, CardModel, List<>&) | Hook | 卡牌 | — | — |
+| `ModifyCardPlayCount` | Int32 | (ICombatState, CardModel, Int32, Creature, List<>&) | Hook | 卡牌 | — | — |
+| `ModifyCardPlayResultLocation` | CardLocation | (ICombatState, CardModel, Boolean, ResourceInfo, CardLocation, IEnumerable<>&) | Hook | 卡牌 | — | — |
+| **奖励** | | | | | | |
+| `ModifyCardRewardAlternatives` | IEnumerable<> | (IRunState, Player, CardReward, List<>) | Hook | 奖励 | ✅ | ✅ |
+| `ModifyCardRewardCreationOptions` | CardCreationOptions | (IRunState, Player, CardCreationOptions) | Hook | 奖励 | — | — |
+| `ModifyCardRewardUpgradeOdds` | Decimal | (IRunState, Player, CardModel, Decimal) | Hook | 奖励 | — | — |
+| **战斗** | | | | | | |
+| `ModifyDamage` | Decimal | (IRunState, ICombatState, Creature, Creature, Decimal, ValueProp, CardModel, CardPlay, ModifyDamageHookType, CardPreviewMode, IEnumerable<>&) | Hook | 战斗 | — | — |
+| `ModifyDamageInternal` | Decimal | (IRunState, ICombatState, Creature, Creature, Decimal, ValueProp, CardModel, CardPlay, ModifyDamageHookType, List<>&) | Hook | 战斗 | — | — |
+| `ModifyEnergyCostInCombat` | Decimal | (ICombatState, CardModel, Decimal) | Hook | 战斗 | — | — |
+| `ModifyEnergyGain` | Decimal | (ICombatState, Player, Decimal, IEnumerable<>&) | Hook | 战斗 | — | — |
+| **休息处** | | | | | | |
+| `ModifyExtraRestSiteHealText` | IReadOnlyList<> | (IRunState, Player, IReadOnlyList<>) | Hook | 休息处 | — | — |
+| `ModifyExtraRestSiteMendText` | IReadOnlyList<> | (IRunState, Player, IReadOnlyList<>) | Hook | 休息处 | — | — |
+| **地图** | | | | | | |
+| `ModifyGeneratedMap` | ActMap | (IRunState, ActMap, Int32) | Hook | 地图 | — | — |
+| `ModifyGeneratedMapLate` | ActMap | (IRunState, ActMap, Int32) | Hook | 地图 | — | — |
+| **其它** | | | | | | |
+| `ModifyGoldGained` | Decimal | (IRunState, ICombatState, Decimal, Player, IEnumerable<>&) | Hook | 其它 | — | — |
+| **卡牌** | | | | | | |
+| `ModifyHandDraw` | Decimal | (ICombatState, Player, Decimal, IEnumerable<>&) | Hook | 卡牌 | — | — |
+| **其它** | | | | | | |
+| `ModifyHpLost` | Decimal | (IRunState, ICombatState, Creature, Decimal, ValueProp, Creature, CardModel, HpLossHookPhase, IEnumerable<>&) | Hook | 其它 | — | — |
+| **战斗** | | | | | | |
+| `ModifyKeywordsInCombat` | Void | (ICombatState, CardModel, ISet<>) | Hook | 战斗 | — | — |
+| `ModifyMaxEnergy` | Decimal | (ICombatState, Player, Decimal) | Hook | 战斗 | — | — |
+| **商店** | | | | | | |
+| `ModifyMerchantCardCreationResults` | Void | (IRunState, Player, List<>) | Hook | 商店 | — | — |
+| `ModifyMerchantCardPool` | IEnumerable<> | (IRunState, Player, IEnumerable<>) | Hook | 商店 | — | — |
+| `ModifyMerchantCardRarity` | CardRarity | (IRunState, Player, CardRarity) | Hook | 商店 | — | — |
+| `ModifyMerchantPrice` | Decimal | (IRunState, Player, MerchantEntry, Decimal) | Hook | 商店 | ✅ | ✅ |
+| **事件** | | | | | | |
+| `ModifyNextEvent` | EventModel | (IRunState, EventModel) | Hook | 事件 | — | — |
+| **地图** | | | | | | |
+| `ModifyOddsIncreaseForUnrolledRoomType` | Single | (IRunState, RoomType, Single) | Hook | 地图 | — | — |
+| **战斗** | | | | | | |
+| `ModifyOrbPassiveTriggerCount` | Int32 | (ICombatState, OrbModel, Int32, List<>&) | Hook | 战斗 | — | — |
+| `ModifyOrbValue` | Decimal | (ICombatState, OrbModel, Decimal) | Hook | 战斗 | — | — |
+| `ModifyPowerAmountGiven` | Decimal | (ICombatState, PowerModel, Creature, Decimal, Creature, CardModel, IEnumerable<>&) | Hook | 战斗 | — | — |
+| `ModifyPowerAmountReceived` | Decimal | (ICombatState, PowerModel, Creature, Decimal, Creature, IEnumerable<>&) | Hook | 战斗 | — | — |
+| `ModifyPreBlockDamageTarget` | Creature | (ICombatState, Creature, Decimal, ValueProp, Creature) | Hook | 战斗 | — | — |
+| **休息处** | | | | | | |
+| `ModifyRestSiteHealAmount` | Decimal | (IRunState, Creature, Decimal) | Hook | 休息处 | — | — |
+| `ModifyRestSiteHealRewards` | IEnumerable<> | (IRunState, Player, List<>, Boolean) | Hook | 休息处 | — | ✅ |
+| `ModifyRestSiteOptions` | IEnumerable<> | (IRunState, Player, ICollection<>) | Hook | 休息处 | ✅ | — |
+| **奖励** | | | | | | |
+| `ModifyRewards` | IEnumerable<> | (IRunState, Player, List<>, AbstractRoom) | Hook | 奖励 | — | ✅ |
+| **卡牌** | | | | | | |
+| `ModifyShuffleOrder` | Void | (ICombatState, Player, List<>, Boolean) | Hook | 卡牌 | — | — |
+| **战斗** | | | | | | |
+| `ModifyStarCost` | Decimal | (ICombatState, CardModel, Decimal) | Hook | 战斗 | — | — |
+| `ModifySummonAmount` | Decimal | (ICombatState, Player, Decimal, AbstractModel) | Hook | 战斗 | — | — |
+| `ModifyUnblockedDamageTarget` | Creature | (ICombatState, Creature, Decimal, ValueProp, Creature) | Hook | 战斗 | — | — |
+| **地图** | | | | | | |
+| `ModifyUnknownMapPointRoomTypes` | IReadOnlySet<> | (IRunState, IReadOnlySet<>) | Hook | 地图 | — | — |
+| **其它** | | | | | | |
+| `ModifyXValue` | Int32 | (ICombatState, CardModel, Int32) | Hook | 其它 | — | — |
+| **卡牌** | | | | | | |
+| `ShouldAddToDeck` | Boolean | (IRunState, CardModel, AbstractModel&) | Hook | 卡牌 | — | — |
+| **其它** | | | | | | |
+| `ShouldAfflict` | Boolean | (ICombatState, CardModel, AfflictionModel) | Hook | 其它 | — | — |
+| **事件** | | | | | | |
+| `ShouldAllowAncient` | Boolean | (IRunState, Player, AncientEventModel) | Hook | 事件 | — | — |
+| **地图** | | | | | | |
+| `ShouldAllowFreeTravel` | Boolean | (IRunState) | Hook | 地图 | — | — |
+| **战斗** | | | | | | |
+| `ShouldAllowHitting` | Boolean | (ICombatState, Creature) | Hook | 战斗 | — | — |
+| **商店** | | | | | | |
+| `ShouldAllowMerchantCardRemoval` | Boolean | (IRunState, Player) | Hook | 商店 | — | ✅ |
+| **奖励** | | | | | | |
+| `ShouldAllowSelectingMoreCardRewards` | Boolean | (IRunState, Player, CardReward) | Hook | 奖励 | — | — |
+| **战斗** | | | | | | |
+| `ShouldAllowTargeting` | Boolean | (ICombatState, Creature, AbstractModel&) | Hook | 战斗 | — | — |
+| `ShouldClearBlock` | Boolean | (ICombatState, Creature, AbstractModel&) | Hook | 战斗 | — | — |
+| `ShouldCreatureBeRemovedFromCombatAfterDeath` | Boolean | (ICombatState, Creature) | Hook | 战斗 | — | — |
+| `ShouldDie` | Boolean | (IRunState, ICombatState, Creature, AbstractModel&) | Hook | 战斗 | — | — |
+| **休息处** | | | | | | |
+| `ShouldDisableRemainingRestSiteOptions` | Boolean | (IRunState, Player) | Hook | 休息处 | — | — |
+| **卡牌** | | | | | | |
+| `ShouldDraw` | Boolean | (ICombatState, Player, Boolean, AbstractModel&) | Hook | 卡牌 | — | — |
+| **其它** | | | | | | |
+| `ShouldEtherealTrigger` | Boolean | (ICombatState, CardModel) | Hook | 其它 | — | — |
+| **卡牌** | | | | | | |
+| `ShouldFlush` | Boolean | (ICombatState, Player) | Hook | 卡牌 | — | — |
+| **药水** | | | | | | |
+| `ShouldForcePotionReward` | Boolean | (IRunState, Player, RoomType) | Hook | 药水 | — | — |
+| **战斗** | | | | | | |
+| `ShouldGainStars` | Boolean | (ICombatState, Decimal, Player) | Hook | 战斗 | — | — |
+| **奖励** | | | | | | |
+| `ShouldGenerateTreasure` | Boolean | (IRunState, Player) | Hook | 奖励 | — | — |
+| **战斗** | | | | | | |
+| `ShouldPayExcessEnergyCostWithStars` | Boolean | (ICombatState, Player) | Hook | 战斗 | — | — |
+| **其它** | | | | | | |
+| `ShouldPlay` | Boolean | (ICombatState, CardModel, AbstractModel&, AutoPlayType) | Hook | 其它 | — | — |
+| **战斗** | | | | | | |
+| `ShouldPlayerResetEnergy` | Boolean | (ICombatState, Player) | Hook | 战斗 | — | — |
+| `ShouldPowerBeRemovedOnDeath` | Boolean | (PowerModel) | Hook | 战斗 | — | — |
+| **地图** | | | | | | |
+| `ShouldProceedToNextMapPoint` | Boolean | (IRunState) | Hook | 地图 | — | — |
+| **药水** | | | | | | |
+| `ShouldProcurePotion` | Boolean | (IRunState, ICombatState, PotionModel, Player) | Hook | 药水 | — | — |
+| **商店** | | | | | | |
+| `ShouldRefillMerchantEntry` | Boolean | (IRunState, MerchantEntry, Player) | Hook | 商店 | — | — |
+| **战斗** | | | | | | |
+| `ShouldStopCombatFromEnding` | Boolean | (ICombatState) | Hook | 战斗 | — | — |
+| `ShouldTakeExtraTurn` | Boolean | (ICombatState, Player, AbstractModel&) | Hook | 战斗 | — | — |
+| **奖励** | | | | | | |
+| `TryModifyCardRewardOptions` | Boolean | (IRunState, Player, List<>, CardCreationOptions, List<>&) | Hook | 奖励 | ✅ | ✅ |
+| `TryReplaceDefaultRoomRewards` | Boolean | (IRunState, Player, List<>, AbstractRoom) | Hook | 奖励 | — | — |
 
 <!-- END GENERATED: hooks -->
 
 ---
 
-## 2. 直接回答 `PROBE-GAPS.md` 里"离线定不了"的那几个问题
+## 2. 逐项回答 `PROBE-GAPS.md` §3 的"离线定不了"
+
+H5 的验收要求：H4 §3 里每一项都必须能在这张表里查到"有没有对应 hook"。
+
+| H4 §3 的条目 | 本表能否回答 | 结论 |
+|---|---|---|
+| 游戏里到底有多少类决策点 | ✅ | Hook 方法全集见生成区块，按领域分类 |
+| `options` 能否在不崩客户端的前提下取到 | ✅ | `ModifyCardRewardCreationOptions` 返回 `CardCreationOptions`，候选池在回调里可达；取不到是 **Probe 的 depth=0 限制**，不是 Hook 缺失 |
+| 事件/休息处的候选是否只能靠轮询 | ✅ | 事件无选项 hook（只有 `ModifyNextEvent`）→ 只能轮询；休息处有 `ModifyRestSiteOptions` → 不需要轮询 |
+
+### 其余常见问题
 
 | 问题 | 答案 | 依据 |
 |---|---|---|
@@ -336,9 +361,11 @@ Recorder 只挂了 154 个里的 17 个。但**不能**因此就说"该全挂"�
 ## 5. 复现
 
 ```bash
-node tools/dump-hooks.mjs                 # 重写本文生成区块
-node tools/dump-hooks.mjs --json          # 机器可读
-node tools/dump-hooks.mjs --xml <path>    # 指定 sts2.xml（游戏更新后换路径）
+node tools/dump-hooks.mjs                 # 反射优先，重写本文生成区块
+node tools/dump-hooks.mjs --json          # 机器可读（含 phantomRecorder/phantomProbe）
+node tools/dump-hooks.mjs --no-reflect    # 强制走 XML 降级（无返回类型）
+node tools/dump-hooks.mjs --game <dir>    # 指定托管库目录
+node tools/dump-hooks.mjs --xml <path>    # 指定 sts2.xml
 ```
 
 `sts2.xml` 随游戏更新而变化，所以这份清单**不是一次性结论**：
