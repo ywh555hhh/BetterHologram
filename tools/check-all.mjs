@@ -34,7 +34,9 @@ const node = process.execPath;
 const run = (args, opts = {}) =>
   spawnSync(node, args, { cwd: ROOT, encoding: 'utf8', timeout: 300_000, ...opts });
 
-const RUNS_DIR = path.join(process.env.APPDATA || '', 'SlayTheSpire2', 'BetterHologram', 'runs');
+// 可用 BH_RUNS_DIR 覆盖：既方便验证"数据集变更"分支，也为将来把固定样本放进 tests/fixtures/runs 做准备。
+const RUNS_DIR = process.env.BH_RUNS_DIR
+  || path.join(process.env.APPDATA || '', 'SlayTheSpire2', 'BetterHologram', 'runs');
 
 const steps = [
   { id: 'audit', gate: true, desc: '数据层判据（SPEC R1/R2/R3/R5）', args: ['tools/audit.mjs', '--selftest', auditDir] },
@@ -80,6 +82,12 @@ for (const st of steps) {
   }
   const r = run(st.args);
   const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
+  // exit 3 = 数据集已变更（用户又玩了一局 / 换了过滤条件）。
+  // 这不是"我改坏了"，处置完全不同：它必须显示 SKIP 而不是红，否则门会被关掉。
+  if (r.status === 3) {
+    results.push({ ...st, code: 0, skip: true, skipReason: '数据集已变更，基线需重录', tail: out.split(/\r?\n/).slice(-4) });
+    continue;
+  }
   const lines = out.split(/\r?\n/);
   results.push({ ...st, code: r.status ?? 2, tail: lines.slice(-6), firstLines: lines.slice(0, 6) });
 }
@@ -108,7 +116,7 @@ if (asJson) {
 } else {
   for (const r of results) {
     const tag = r.skip ? 'SKIP' : (r.code === 0 ? 'PASS' : (r.gate ? 'FAIL' : 'INFO'));
-    const suffix = r.gate ? '' : '（不设门）';
+    const suffix = r.skip && r.skipReason ? `（SKIP：${r.skipReason}）` : (r.gate ? '' : '（不设门）');
     console.log(`${tag.padEnd(4)} ${r.id.padEnd(20)} ${r.desc}${suffix}`);
     if (r.code !== 0) {
       for (const line of r.tail) if (line.trim()) console.log(`       ${line.trim().slice(0, 160)}`);
