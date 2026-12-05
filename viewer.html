@@ -388,7 +388,32 @@ function charName(id){
   return CHAR_CN[k] || k || "?";
 }
 
+// chosenKey 是复合路径（例如 DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT#0），
+// 与 option.key 同构；历史上也见过短形态，所以先整串比，再退到 .options.<ID>#<n> 尾段比。
+function keyTail(k){
+  if(typeof k !== "string") return "";
+  const m = /\.options\.([^#]+#\d+)$/.exec(k);
+  return m ? m[1] : k;
+}
+
+// chosenKey 一旦能唯一命中，它就是权威答案：逐项回退会让 picked 在另一个选项上再命中，
+// 出现"两个已选"。所以按决策解析一次并缓存。
+const _keyResolve = new WeakMap();
+function resolveByKey(c){
+  if(!c.chosenKey) return null;
+  if(_keyResolve.has(c)) return _keyResolve.get(c);
+  const want = keyTail(c.chosenKey);
+  const hits = (c.options || []).filter(o => o.key && (o.key === c.chosenKey || keyTail(o.key) === want));
+  const res = hits.length === 1 ? hits[0] : null;
+  _keyResolve.set(c, res);
+  return res;
+}
+
 function isPicked(c, o){
+  // 1) chosenKey 优先：它是"选项 id#出现序"，语义比 picked 稳定。
+  const byKey = resolveByKey(c);
+  if(byKey) return byKey === o;
+  // 2) 退回 picked（语义混杂：有时是事件 id，有时是选项 id）。
   if(c.picked == null) return false;
   if(o.id === c.picked || o.title === c.picked) return true;
   if(c.kind === "rest_site")

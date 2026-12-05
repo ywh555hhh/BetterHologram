@@ -1,202 +1,163 @@
 #!/usr/bin/env node
 /**
- * tools/analyze-chosenkey.mjs — 只读量化：viewer 的 isPicked() 与 chosenKey 的一致率。
+ * tools/analyze-chosenkey.mjs — 只读量化：viewer 归因改造前后的命中率。
  *
- * 背景：viewer.html:392 的 isPicked() 用硬编码（rest_site → HEAL/SMITH）猜选中项，
- * 而数据里其实有 chosenKey。要判断这是"viewer 单点改造"还是"必须等统一关联键"，
- * 不能靠观感，必须有数和逐条差异。
+ * 存在理由（用户加的约束 ①②）：
+ *   ① 命中率必须成为回归门槛——改后命中数不允许低于改前，且必须可重跑；
+ *   ② 不许为了抬命中率而猜——"无信号源"的条数必须保持不变。
  *
- * 本脚本**只读**：不改 viewer、不改数据、不写仓库文件（除非 --markdown 输出到 stdout）。
+ * 判定逻辑全部来自 tools/lib/is-picked.mjs（与 viewer.html 同构），本文件只做统计与断言。
  *
  * 用法：
- *   node tools/analyze-chosenkey.mjs <runs 目录>
- *   node tools/analyze-chosenkey.mjs --markdown <runs 目录>   # 输出可直接贴进文档的表格
+ *   node tools/analyze-chosenkey.mjs --markdown <runs 目录>
+ *   node tools/analyze-chosenkey.mjs --gate <runs 目录>          # 回归门，漂移则 exit 1
+ *   node tools/analyze-chosenkey.mjs --write-baseline <path> <dir>
+ *   node tools/analyze-chosenkey.mjs --json <dir>
  *
- * 退出码：0 = 正常；2 = 输入错误。
+ * 退出码：0 = 正常/门通过；1 = 门失败；2 = 输入错误。
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isPicked, isPickedLegacy, resolveByKey } from './lib/is-picked.mjs';
 
-/** viewer.html:392 的原样复刻 */
-function isPicked(c, o) {
-  if (c.picked == null) return false;
-  if (o.id === c.picked || o.title === c.picked) return true;
-  if (c.kind === 'rest_site')
-    return (c.picked === 'rest' && o.id === 'HEAL') || (c.picked === 'rest_site' && o.id === 'HEAL')
-      || (c.picked === 'smith' && o.id === 'SMITH');
-  return false;
-}
+const ACQUIRE_NOTE = /acquired|obtained|granted/i;
 
-/** C# 侧 ProjectSnapshot / BuildRunDigest 的判定：o.key == chosenKey */
-const byChosenKey = (o, ck) => o.key != null && o.key === ck;
+/** 与 Recording/DecisionSchema.cs 的 IsGranted 一致（granted 不进决策分母，见 SPEC §5.1） */
+const isGranted = (c) => {
+  const n = (c.options || []).length;
+  if (n >= 2) return false;
+  if (ACQUIRE_NOTE.test(c.note || '')) return true;
+  return c.kind === 'relic' && n < 2;
+};
 
-function loadRuns(targets) {
-  const files = [];
-  for (const t of targets) {
-    if (!fs.existsSync(t)) continue;
-    if (fs.statSync(t).isDirectory()) {
-      for (const f of fs.readdirSync(t)) if (f.endsWith('.json') && f !== 'latest.json') files.push(path.join(t, f));
-    } else if (t.endsWith('.json')) files.push(t);
-  }
-  return files.sort();
-}
-
-function analyze(files, { minFloors = 20 } = {}) {
-  const stat = {
-    files: 0, choices: 0,
-    withChosenKey: 0, withChosenKeyByKind: {},
-    compared: 0, agree: 0, disagree: 0, choseKeyOrphan: 0,
-    mismatches: [],
-    orphanSamples: [],
-    choicesByKind: {},
-    optionsTotal: 0, optionsWithKey: 0,
-    perKind: {},
-  };
-
+function loadRuns(target, minFloors) {
+  if (!fs.existsSync(target)) return [];
+  const files = fs.statSync(target).isDirectory()
+    ? fs.readdirSync(target).filter((f) => f.endsWith('.json') && f !== 'latest.json').map((f) => path.join(target, f))
+    : [target];
+  const out = [];
   for (const f of files) {
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
-    if ((doc.floors || []).length < minFloors) continue;
+    let d;
+    try { d = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { continue; }
+    if ((d.floors || []).length < minFloors) continue;
+    out.push({ file: path.basename(f), doc: d });
+  }
+  return out;
+}
 
-    stat.files++;
+function tally(runs) {
+  const byKind = {};
+  const t = { decisions: 0, legacyHits: 0, newHits: 0, noSignal: 0, keyResolvable: 0, pickedNull: 0, mismatches: [] };
+
+  for (const { file, doc } of runs) {
     for (const c of doc.choices || []) {
-      stat.choices++;
+      if (isGranted(c)) continue;
       const kind = c.kind || 'unknown';
-      stat.choicesByKind[kind] = (stat.choicesByKind[kind] || 0) + 1;
-      (stat.perKind[kind] ||= { n: 0, picked: 0, exact: 0, none: 0, multi: 0, hasCk: 0, ckFix: 0 }).n++;
+      const b = (byKind[kind] ||= { decisions: 0, legacyHits: 0, newHits: 0, noSignal: 0, keyResolvable: 0 });
+      t.decisions++; b.decisions++;
 
       const opts = c.options || [];
-      stat.optionsTotal += opts.length;
-      stat.optionsWithKey += opts.filter((o) => o.key != null).length;
+      const legacyPicked = opts.filter((o) => isPickedLegacy(c, o));
+      const newPicked = opts.filter((o) => isPicked(c, o));
+      const byKey = resolveByKey(c);
 
-      if (c.picked != null) {
-        const st = stat.perKind[kind];
-        st.picked++;
-        const vp0 = opts.filter((o) => isPicked(c, o));
-        if (vp0.length === 1) st.exact++;
-        else if (vp0.length === 0) st.none++;
-        else st.multi++;
-        if (c.chosenKey) {
-          st.hasCk++;
-          const kp0 = opts.filter((o) => o.key === c.chosenKey);
-          if (kp0.length === 1 && (vp0.length !== 1 || vp0[0] !== kp0[0])) st.ckFix++;
-        }
-      }
+      if (c.picked == null) t.pickedNull++;
+      if (byKey) { t.keyResolvable++; b.keyResolvable++; }
 
-      const ck = c.chosenKey;
-      if (!ck) continue;
-      stat.withChosenKey++;
-      stat.withChosenKeyByKind[kind] = (stat.withChosenKeyByKind[kind] || 0) + 1;
+      if (legacyPicked.length === 1) { t.legacyHits++; b.legacyHits++; }
+      if (newPicked.length === 1) { t.newHits++; b.newHits++; }
 
-      const viewerPicked = opts.filter((o) => isPicked(c, o));
-      const keyPicked = opts.filter((o) => byChosenKey(o, ck));
+      // 无信号源：既没有可用的 chosenKey，legacy 也一个都没命中
+      if (!byKey && legacyPicked.length === 0) { t.noSignal++; b.noSignal++; }
 
-      // chosenKey 不在候选里 → 数据侧问题，单独计
-      if (keyPicked.length === 0) {
-        stat.choseKeyOrphan++;
-        if (stat.orphanSamples.length < 5) {
-          stat.orphanSamples.push({ file: path.basename(f), floor: c.floor, kind, ck, viewerCount: viewerPicked.length });
-        }
-        continue;
-      }
-
-      stat.compared++;
-      const sameOne =
-        viewerPicked.length === 1 && keyPicked.length === 1 && viewerPicked[0] === keyPicked[0];
-      if (sameOne) stat.agree++;
-      else {
-        stat.disagree++;
-        stat.mismatches.push({
-          file: path.basename(f),
-          floor: c.floor,
-          kind,
-          chosenKey: ck,
-          keyPicked: keyPicked.map((o) => o.title ?? o.id ?? '?').join(' / '),
-          viewerPicked: viewerPicked.length ? viewerPicked.map((o) => o.title ?? o.id ?? '?').join(' / ') : '（未选中任何项）',
-          picked: c.picked ?? null,
-        });
+      if (newPicked.length > 1) {
+        t.mismatches.push({ file, floor: c.floor, kind, why: '多个候选同时被标为已选', titles: newPicked.map((o) => o.title) });
       }
     }
   }
-  return stat;
+  return { t, byKind };
 }
 
-// ---------- 输出 ----------
+const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
-function report(stat) {
-  const rate = stat.compared ? (stat.agree / stat.compared) * 100 : null;
-  const lines = [];
-  lines.push(`# chosenKey 一致性量化`);
-  lines.push('');
-  lines.push(`样本：${stat.files} 局（floors >= 20），${stat.choices} 条抉择，${stat.optionsTotal} 个候选。`);
-  lines.push('');
-  lines.push(`## 1. chosenKey 覆盖率`);
-  lines.push('');
-  lines.push(`- 非空 chosenKey：**${stat.withChosenKey}** / ${stat.choices}（${((stat.withChosenKey / stat.choices) * 100).toFixed(1)}%）`);
-  lines.push(`- 按 kind：${Object.entries(stat.withChosenKeyByKind).map(([k, v]) => `${k} ${v}`).join(' · ') || '无'}`);
-  lines.push(`- 候选带 key：${stat.optionsWithKey} / ${stat.optionsTotal}（${((stat.optionsWithKey / stat.optionsTotal) * 100).toFixed(1)}%）`);
-  lines.push('');
-  lines.push(`## 2. isPicked() vs chosenKey 一致率（仅 chosenKey 非空且 key 能命中候选）`);
-  lines.push('');
-  lines.push(`- 可比对：**${stat.compared}** 条`);
-  lines.push(`- 一致：${stat.agree}　不一致：${stat.disagree}　chosenKey 不在候选里：${stat.choseKeyOrphan}`);
-  lines.push(`- **一致率：${rate === null ? 'N/A（无可比对样本）' : rate.toFixed(1) + '%'}**`);
-  lines.push('');
-  lines.push(`## 3. viewer 当前的实际命中率（只看有 picked 的）`);
-  lines.push('');
-  lines.push('| kind | 条数 | 有 picked | 命中 1 项 | 未命中 | 有 chosenKey | 改用 chosenKey 可纠正 |');
-  lines.push('|---|---:|---:|---:|---:|---:|---:|');
-  const tot = { n: 0, picked: 0, exact: 0, none: 0, multi: 0, hasCk: 0, ckFix: 0 };
-  for (const [k, v] of Object.entries(stat.perKind).sort((a, b) => b[1].n - a[1].n)) {
-    const pct = v.picked ? ((v.exact / v.picked) * 100).toFixed(0) + '%' : '—';
-    lines.push('| `' + k + '` | ' + v.n + ' | ' + v.picked + ' | ' + v.exact + '（' + pct + '） | ' + v.none + ' | ' + v.hasCk + ' | **' + v.ckFix + '** |');
-    for (const key of Object.keys(tot)) tot[key] += v[key];
+function render(t, byKind) {
+  const L = [];
+  L.push('| kind | 决策点 | 有 chosenKey | 改前命中 | 改后命中 | 无信号源 |');
+  L.push('|---|---:|---:|---:|---:|---:|');
+  for (const [k, v] of Object.entries(byKind).sort((a, b) => b[1].decisions - a[1].decisions)) {
+    L.push(`| \`${k}\` | ${v.decisions} | ${v.keyResolvable} | ${v.legacyHits} | ${v.newHits} | ${v.noSignal} |`);
   }
-  const pctAll = tot.picked ? ((tot.exact / tot.picked) * 100).toFixed(1) + '%' : '—';
-  lines.push(`| **合计** | **${tot.n}** | **${tot.picked}** | **${tot.exact}（${pctAll}）** | **${tot.none}** | ${tot.hasCk} | **${tot.ckFix}** |`);
-  lines.push('');
-  lines.push('→ 若 viewer 改用 `chosenKey` 优先，命中数 ' + tot.exact + ' → **' + (tot.exact + tot.ckFix) + '**（' + (tot.picked ? (((tot.exact + tot.ckFix) / tot.picked) * 100).toFixed(1) + '%' : '—') + '），仍有 **' + (tot.picked - tot.exact - tot.ckFix) + '** 条无信号源。');
-  lines.push('');
-  lines.push(`## 4. 不一致明细`);
-  lines.push('');
-  if (stat.mismatches.length === 0) {
-    lines.push('无。');
-  } else {
-    lines.push('| 文件 | 层 | kind | chosenKey | chosenKey 指向 | isPicked 指向 | picked |');
-    lines.push('|---|---|---|---|---|---|---|');
-    for (const m of stat.mismatches) {
-      lines.push(`| ${m.file} | ${m.floor} | ${m.kind} | \`${m.chosenKey}\` | ${m.keyPicked} | ${m.viewerPicked} | ${m.picked ?? 'null'} |`);
-    }
-  }
-  lines.push('');
-  if (stat.orphanSamples.length) {
-    lines.push(`### chosenKey 不在候选里的样例`);
-    lines.push('');
-    lines.push('| 文件 | 层 | kind | chosenKey | isPicked 命中数 |');
-    lines.push('|---|---|---|---|---|');
-    for (const o of stat.orphanSamples) {
-      lines.push(`| ${o.file} | ${o.floor} | ${o.kind} | \`${o.ck}\` | ${o.viewerCount} |`);
-    }
-    lines.push('');
-  }
-  return lines.join('\n');
+  L.push(`| **合计** | **${t.decisions}** | **${t.keyResolvable}** | **${t.legacyHits}** | **${t.newHits}** | **${t.noSignal}** |`);
+  L.push('');
+  L.push(`命中率（占决策点）：改前 ${t.legacyHits}/${t.decisions} = ${pct(t.legacyHits, t.decisions)}` +
+    ` → 改后 ${t.newHits}/${t.decisions} = ${pct(t.newHits, t.decisions)}`);
+  L.push(`无信号源：${t.noSignal}（其中 ${t.pickedNull} 条连 picked 都没有）——改造不允许减少这个数，减少就说明在猜`);
+  L.push(`多个候选同时被标已选（必须为 0）：${t.mismatches.length}`);
+  return L.join('\n');
 }
 
-// ---------- CLI ----------
+function main() {
+  const argv = process.argv.slice(2);
+  const val = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null; };
+  const positional = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--write-baseline');
+  const target = positional[0];
+  const minFloorsArg = argv.find((a) => a.startsWith('--min-floors='));
+  const minFloors = minFloorsArg ? Number(minFloorsArg.split('=')[1]) : 20;
 
-const argv = process.argv.slice(2);
-const targets = argv.filter((a) => !a.startsWith('--'));
-if (targets.length === 0) {
-  console.error('用法：node tools/analyze-chosenkey.mjs [--markdown] <runs 目录>');
-  process.exitCode = 2;
-} else {
-  const files = loadRuns(targets);
-  if (files.length === 0) {
-    console.error(`没找到 json：${targets.join(', ')}`);
+  if (!target) {
+    console.error('用法：node tools/analyze-chosenkey.mjs [--gate|--markdown] <runs 目录>');
     process.exitCode = 2;
-  } else {
-    const stat = analyze(files);
-    if (argv.includes('--markdown')) console.log(report(stat));
-    else console.log(JSON.stringify(stat, null, 2));
+    return;
   }
+  const runs = loadRuns(target, minFloors);
+  if (runs.length === 0) {
+    console.error(`没找到 run 文件：${target}`);
+    process.exitCode = 2;
+    return;
+  }
+
+  const { t, byKind } = tally(runs);
+  const snap = { decisions: t.decisions, legacyHits: t.legacyHits, newHits: t.newHits, noSignal: t.noSignal, keyResolvable: t.keyResolvable };
+
+  if (argv.includes('--json')) console.log(JSON.stringify({ ...snap, byKind, mismatches: t.mismatches }, null, 2));
+  else console.log(render(t, byKind));
+
+  const writeTo = val('--write-baseline');
+  if (writeTo) {
+    fs.writeFileSync(writeTo, JSON.stringify(snap, null, 2) + '\n');
+    if (!argv.includes('--json')) console.log(`\n已写入基线：${writeTo}`);
+  }
+
+  let code = 0;
+  // 硬不变量：任何情况下都不许出现"多个已选"
+  if (t.mismatches.length) {
+    console.error(`\n不变量失败：${t.mismatches.length} 条出现多个已选`);
+    for (const m of t.mismatches.slice(0, 5)) console.error(`  ${m.file} 第 ${m.floor} 层 ${m.kind}: ${m.titles.join(' / ')}`);
+    code = 1;
+  }
+
+  if (argv.includes('--gate')) {
+    const basePath = val('--expect') || path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'tests', 'baselines', 'chosenkey-baseline.json');
+    if (!fs.existsSync(basePath)) {
+      console.error(`\n缺少基线：${basePath}（先 --write-baseline 录一次）`);
+      process.exitCode = 2;
+      return;
+    }
+    const want = JSON.parse(fs.readFileSync(basePath, 'utf8'));
+    const problems = [];
+    // ① 改后命中数不得低于基线记录的上一次结果
+    if (t.newHits < want.newHits) problems.push(`改后命中回退：基线 ${want.newHits} → 现在 ${t.newHits}`);
+    // ② 无信号源不得减少（减少就意味着在猜）
+    if (t.noSignal < want.noSignal) problems.push(`无信号源被"修好"了：基线 ${want.noSignal} → 现在 ${t.noSignal}（疑似在猜）`);
+    if (problems.length) {
+      console.error(`\n回归门失败：\n  ${problems.join('\n  ')}`);
+      code = 1;
+    } else if (!argv.includes('--json')) {
+      console.log(`\n回归门通过：改后命中 ${t.newHits} ≥ 基线 ${want.newHits}；无信号源 ${t.noSignal} 未被减少 ✅`);
+    }
+  }
+
+  process.exitCode = code;
 }
+
+main();

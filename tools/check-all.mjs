@@ -51,6 +51,17 @@ if (full) {
   );
 }
 
+// 回归门：viewer 归因（需要真实跑局数据，无数据则整条跳过并在输出里说明）。
+// 断言两件事（用户约束 ①②）：改后命中数不低于基线；无信号源条数不被减少（减少=在猜）。
+if (fs.existsSync(RUNS_DIR)) {
+  steps.push({
+    id: 'chosenkey-gate', gate: true, desc: 'viewer 归因回归（命中不倒退 / 无信号源不减少）',
+    args: ['tools/analyze-chosenkey.mjs', '--gate', RUNS_DIR],
+  });
+} else {
+  steps.push({ id: 'chosenkey-gate', gate: false, desc: 'viewer 归因回归（无跑局数据，跳过）', args: [], skip: true });
+}
+
 // 观察项：真实跑局。现在必然有违规（见 docs/DATA-AUDIT.md），只作信息
 if (fs.existsSync(RUNS_DIR)) {
   steps.push({
@@ -61,6 +72,7 @@ if (fs.existsSync(RUNS_DIR)) {
 
 const results = [];
 for (const st of steps) {
+  if (st.skip) { results.push({ ...st, code: 0, skip: true, tail: [] }); continue; }
   if (!fs.existsSync(path.join(ROOT, st.args[0]))) {
     results.push({ ...st, code: 2, note: `缺少脚本 ${st.args[0]}`, tail: [] });
     continue;
@@ -83,7 +95,7 @@ if (asJson) {
   }, null, 2));
 } else {
   for (const r of results) {
-    const tag = r.code === 0 ? 'PASS' : (r.gate ? 'FAIL' : 'INFO');
+    const tag = r.skip ? 'SKIP' : (r.code === 0 ? 'PASS' : (r.gate ? 'FAIL' : 'INFO'));
     const suffix = r.gate ? '' : '（不设门）';
     console.log(`${tag.padEnd(4)} ${r.id.padEnd(20)} ${r.desc}${suffix}`);
     if (r.code !== 0) {

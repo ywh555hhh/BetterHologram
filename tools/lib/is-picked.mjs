@@ -1,15 +1,36 @@
 /**
- * tools/lib/is-picked.mjs — viewer.html:392 的 isPicked() 与 C# 的 chosenKey 判定的唯一副本。
+ * tools/lib/is-picked.mjs — viewer.html 判定逻辑的唯一工具侧副本。
  *
- * 为什么要单独抽出来：这个判定至少被三个地方需要（量化脚本、分类回归、以后的 viewer 修复验证）。
- * 复制三份就会漂移，漂移之后"一致率"这类数字就失去意义——测的会变成副本之间的差异。
+ * 为什么必须集中：这段判定被量化脚本、分类回归、回归门三处需要。
+ * 复制多份必然漂移，而漂移之后"命中率"测的就变成副本之间的差异，不是代码的行为。
+ *
+ * 改这里必须同步改 viewer.html 的 keyTail / resolveByKey / isPicked（语义逐字一致）。
  */
 
-/**
- * 逐字复刻 viewer.html:392 的 isPicked()，包括 rest_site 的硬编码映射。
- * 改这里就必须同步改 viewer.html，否则 tools 与前端会给出不同答案。
- */
+/** chosenKey / option.key 是复合路径，取 `.options.<ID>#<n>` 尾段；短形态原样返回 */
+export function keyTail(k) {
+  if (typeof k !== 'string') return '';
+  const m = /\.options\.([^#]+#\d+)$/.exec(k);
+  return m ? m[1] : k;
+}
+
+/** chosenKey 能唯一命中时返回那个候选，否则 null（与 viewer 的 WeakMap 缓存等价） */
+export function resolveByKey(c) {
+  if (!c.chosenKey) return null;
+  const want = keyTail(c.chosenKey);
+  const hits = (c.options || []).filter((o) => o.key && (o.key === c.chosenKey || keyTail(o.key) === want));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** 现状（改后）的判定：chosenKey 优先，解析不出来才退回 picked */
 export function isPicked(c, o) {
+  const byKey = resolveByKey(c);
+  if (byKey) return byKey === o;
+  return isPickedLegacy(c, o);
+}
+
+/** 改造前的判定，逐字保留：用于"改后命中数 ≥ 改前"的回归断言 */
+export function isPickedLegacy(c, o) {
   if (c.picked == null) return false;
   if (o.id === c.picked || o.title === c.picked) return true;
   if (c.kind === 'rest_site') {
@@ -20,11 +41,6 @@ export function isPicked(c, o) {
   return false;
 }
 
-/** C# 侧 ProjectSnapshot / BuildRunDigest 的判定：o.key == chosenKey */
-export const byChosenKey = (o, chosenKey) => o.key != null && o.key === chosenKey;
-
-/** viewer 当前会标成"已选"的那些候选 */
-export const pickedByViewer = (c) => (c.options || []).filter((o) => isPicked(c, o));
-
-/** chosenKey 指向的那些候选 */
-export const pickedByKey = (c) => (c.options || []).filter((o) => byChosenKey(o, c.chosenKey));
+export const pickedBy = (fn) => (c) => (c.options || []).filter((o) => fn(c, o));
+export const pickedByViewer = pickedBy(isPicked);
+export const pickedByViewerLegacy = pickedBy(isPickedLegacy);

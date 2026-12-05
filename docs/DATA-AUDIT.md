@@ -209,3 +209,19 @@ event|46|THE_ARCHITECT  被记了 2 条（候选数 1→3）
   不应该打包成"架构债"。
 
 判据写在这里，供以后复核：**"是不是架构债"看的是「数据里有没有信号源」，不是「改动看起来像不像大工程」。**
+
+---
+
+## 8. 后续：`picked` 是否应在写入侧归一化（今天只记录，不实施）
+
+`viewer` 已在读取侧修好（优先 `chosenKey`），但根因还在**写入侧**：
+`Recording/Recorder.cs` 里的 `picked` 语义混杂——事件房写的是**事件 id**
+（`SELF_HELP_BOOK`），其他路径写的是**选项 id**（`GLASS_EYE`）。
+
+| 方案 | 代价 | 收益 |
+|---|---|---|
+| 保持现状 | 0 | 每个新消费者都要重复"先看 chosenKey 再退 picked"的知识 |
+| 写入侧统一为选项 id（含 `#n`） | **schema:4** + 旧数据迁移或兼容分支 | 消费侧逻辑只剩一条；`R3-attribution` 可从根上可判定 |
+
+触发条件：等 viewer 改造效果观察一轮再定（现在 event 命中 43/68 = 63%，仍有 25 条无 `chosenKey`）。
+若决定做，属于 `schema` 抬版，需要单独一轮并同时改 `RunSnapshot` / `ProjectSnapshot` / `viewer` 三处。

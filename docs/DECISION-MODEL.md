@@ -186,6 +186,12 @@ reason: no_hook | hook_not_fired | not_exposed | diff_ambiguous | parse_error
 
 ---
 
+## 8.5 待定：`picked` 的写入侧归一化
+
+`picked` 现在语义混杂（事件 id 与选项 id 混用）。读取侧已通过"优先 `chosenKey`"绕过，
+但根因在写入侧。归一化需 `schema:4` + 旧数据迁移/兼容，**今天不做**，
+记录见 `docs/DATA-AUDIT.md` §8，触发条件是该节写的"观察一轮 viewer 效果"。
+
 ## 9. 分步实现顺序（下一班开 C# 后）
 
 1. 引入 `Decision` / `Candidate` / `Missing` 三个类型 + `schema: 3` 写出（不动采集）。

@@ -26,20 +26,21 @@
 | 药水的空格位（几格是空的） | 快照没写槽位总数；`Player.MaxPotionCount` 可补 | `docs/PROBE-GAPS.md` §1.3 |
 | 地图选路"我走了哪条边" | 只能由相邻两层坐标反推 | `docs/DECISION-MODEL.md` §3 |
 
-当前归因命中率（SPEC §5.1 口径，granted 不进分母）：**135 / 209 = 64.6%**
-（按 kind：`card_reward` 91% · `rest_site` 69% · `event` 25% · `relic` 100%）。
+当前归因命中率（SPEC §5.1 口径，granted 不进分母）：**161 / 209 = 77.0%**
+（按 kind：`card_reward` 91% · `rest_site` 69% · `event` 63% · `relic` 100%）。
+无信号源 158 条（含 110 条连 `picked` 都没有），这是能力边界，不是待修项。
 旧的 52.0% 是把 64 条 granted 当成了失败决策，见 `docs/SPEC.md` §5.1。
 
 ## 3. 怎么验证一次（按顺序，全是离线的）
 
 ```bash
 dotnet build -c Release             # 先构建：第 5 道门要加载已构建的 dll
-node tools/check-all.mjs            # 5 道门：数据判据 / viewer 契约 / 分享卡预算 / 分类判据 / 不变量
-node tools/check-all.mjs --full     # 7 道门：外加两个检查器的自测
+node tools/check-all.mjs            # 6 道门：数据判据 / viewer 契约 / 分享卡预算 / 分类 / 不变量 / 归因回归
+node tools/check-all.mjs --full     # 8 道门：外加两个检查器的自测
 node tools/dump-hooks.mjs           # 重生成 Hook 全集（需要游戏目录里的 sts2.dll）
 ```
 
-当前 `check-all` 应在 **5/5 绿**；`--full` **7/7 绿**。
+当前 `check-all` 应在 **6/6 绿**；`--full` **8/8 绿**（归因门需要本机有跑局数据，无数据时显示 SKIP）。
 
 逐项含义：
 
@@ -48,6 +49,7 @@ node tools/dump-hooks.mjs           # 重生成 Hook 全集（需要游戏目录
 - `tools/check-card-budget.mjs` —— `docs/CARD-BUDGET.md` 的 6 条排版约束。
 - `tools/dump-hooks.mjs` —— 反射 `sts2.dll`（临时工程，不进 mod）导出 158 个 Hook 方法。
 - `tools/classify-decisions.mjs` —— 决策点 vs `granted` 的分类判据（`SPEC.md` §5.1 口径）。
+- `tools/analyze-chosenkey.mjs` —— viewer 归因回归门：改后命中不倒退、无信号源不被减少。
 - `tools/test-decision-invariants.mjs` —— `Decision` 聚合根的三条不变量（需要先 build）。
 
 ## 4. 需要进游戏才知道的事
