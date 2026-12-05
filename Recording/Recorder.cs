@@ -963,14 +963,17 @@ public static class Recorder
             if (!string.IsNullOrWhiteSpace(rid)) return rid;
         }
 
+        // 事件的选项 id 是复合路径（EVENT.pages.INITIAL.options.LIGHT），
+        // 直接当键会让 option.Key 长成 "...options.LIGHT#0"。统一在写入侧归一成短 id，
+        // 读取侧（viewer / tools）就不必再各自切路径。
         var direct = Str(option, "Id", "Key");
-        if (!string.IsNullOrWhiteSpace(direct)) return direct;
+        if (!string.IsNullOrWhiteSpace(direct)) return DecisionSchema.NormalizeOptionId(direct);
 
         var textKey = Str(option, "TextKey");
-        if (!string.IsNullOrWhiteSpace(textKey)) return textKey;
+        if (!string.IsNullOrWhiteSpace(textKey)) return DecisionSchema.NormalizeOptionId(textKey);
 
         var hist = EntryFromHistory(Str(option, "HistoryName"));
-        if (!string.IsNullOrWhiteSpace(hist)) return hist;
+        if (!string.IsNullOrWhiteSpace(hist)) return DecisionSchema.NormalizeOptionId(hist);
 
         return NormalizeTitle(OptionTitleOf(option));
     }
@@ -2161,7 +2164,7 @@ public static class Recorder
     {
         var sb = new StringBuilder(8192);
 
-        sb.Append("{\"schema\":2,\"mod\":\"BetterHologram v0.1.0\"");
+        sb.Append("{\"schema\":3,\"mod\":\"BetterHologram v0.1.0\"");
         sb.Append(",\"meta\":{");
         sb.Append("\"seed\":").Append(Q(_seedString));
         sb.Append(",\"seedNumber\":").Append(_seed);

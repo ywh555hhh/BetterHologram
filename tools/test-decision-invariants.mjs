@@ -131,6 +131,14 @@ internal static class T
         d4.Confidence = ConfidenceKind.Certain;
         Check("callback 允许 certain", d4.Confidence == ConfidenceKind.Certain);
 
+        // 写入侧归一化：复合路径 → 短 id（与 Recorder.PrimaryKeyOf 用的同一实现）
+        Check("复合路径归一成短 id",
+            DecisionSchema.NormalizeOptionId("DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT") == "LIGHT");
+        Check("短 id 幂等", DecisionSchema.NormalizeOptionId("LIGHT") == "LIGHT");
+        Check("多段时取最后一段", DecisionSchema.NormalizeOptionId("A.options.B.options.C") == "C");
+        Check("null → 空串", DecisionSchema.NormalizeOptionId(null) == "");
+        Check("空串 → 空串", DecisionSchema.NormalizeOptionId("") == "");
+
         // 分类判据与 tools/classify-decisions.mjs 对齐
         Check("自动获得遗物 → granted", DecisionTaxonomy.IsGranted("relic", 0, "relic acquired"));
         Check("遗物 1 候选无 note → granted", DecisionTaxonomy.IsGranted("relic", 1, null));

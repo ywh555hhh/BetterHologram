@@ -15,6 +15,21 @@ namespace BetterHologram.Recording;
 /// </summary>
 public static class DecisionSchema
 {
+    /// <summary>
+    /// 把事件的复合选项键归一成短 id：<c>EVENT.pages.INITIAL.options.LIGHT</c> → <c>LIGHT</c>。
+    /// 其它形态原样返回（幂等）。写入侧与读取侧都依赖这条规则：
+    /// option.Id / option.Key / chosenKey 一律以短 id 为准，消费者不再需要自己切路径。
+    /// </summary>
+    public static string NormalizeOptionId(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return id ?? "";
+        const string marker = ".options.";
+        var at = id.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return id;
+        var tail = id[(at + marker.Length)..];
+        return tail.Length == 0 ? id : tail;
+    }
+
     /// <summary>本次改动目标版本。现有 <see cref="Recorder"/> 仍写 schema:2（本轮不改采集）。</summary>
     public const int Version = 3;
 }
