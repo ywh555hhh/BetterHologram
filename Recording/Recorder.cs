@@ -2256,7 +2256,7 @@ public static class Recorder
     {
         var sb = new StringBuilder(8192);
 
-        sb.Append("{\"schema\":2,\"mod\":\"BetterHologram v0.1.0\"");
+        sb.Append("{\"schema\":3,\"mod\":\"BetterHologram v0.1.0\"");
         sb.Append(",\"meta\":{");
         sb.Append("\"seed\":").Append(Q(_seedString));
         sb.Append(",\"seedNumber\":").Append(_seed);
@@ -2381,6 +2381,16 @@ public static class Recorder
         }
         sb.Append(']');
 
+        // schema:3 新增：内存聚合的决策点（旧字段一个不删，并存一轮）。
+        // 只有 4a 生成成功时才写；生成失败时 _decisions 为空数组，不冒充"没有决策"。
+        sb.Append(",\"decisions\":[");
+        for (int i = 0; i < _decisions.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            WriteDecision(sb, _decisions[i]);
+        }
+        sb.Append(']');
+
         sb.Append(",\"warnings\":[");
         for (int i = 0; i < Warnings.Count; i++)
         {
@@ -2400,6 +2410,53 @@ public static class Recorder
         if (o.Kind != null) sb.Append(",\"kind\":").Append(Q(o.Kind));
         if (o.Key != null) sb.Append(",\"key\":").Append(Q(o.Key));
         sb.Append(",\"occurrence\":").Append(o.Occurrence);
+        sb.Append('}');
+    }
+
+    private static void WriteDecision(StringBuilder sb, Decision d)
+    {
+        sb.Append("{\"id\":").Append(Q(d.Id));
+        sb.Append(",\"kind\":\"").Append(d.Kind).Append('"');
+        sb.Append(",\"act\":").Append(d.Act).Append(",\"floor\":").Append(d.Floor);
+        sb.Append(",\"col\":").Append(d.Col).Append(",\"row\":").Append(d.Row);
+        sb.Append(",\"seq\":").Append(d.SeqInFloor);
+        sb.Append(",\"evidence\":\"").Append(d.Evidence).Append('"');
+        sb.Append(",\"confidence\":\"").Append(d.Confidence).Append('"');
+
+        sb.Append(",\"candidates\":[");
+        for (int i = 0; i < d.Candidates.Count; i++)
+        {
+            var c = d.Candidates[i];
+            if (i > 0) sb.Append(',');
+            sb.Append("{\"key\":").Append(Q(c.Key));
+            sb.Append(",\"id\":").Append(Q(c.Id));
+            sb.Append(",\"title\":").Append(Q(c.Title));
+            sb.Append(",\"kind\":").Append(Q(c.Kind));
+            if (c.Price.HasValue) sb.Append(",\"price\":").Append(c.Price.Value.ToString(CultureInfo.InvariantCulture));
+            sb.Append('}');
+        }
+        sb.Append(']');
+
+        if (d.Outcome != null)
+        {
+            sb.Append(",\"outcome\":{\"key\":").Append(Q(d.Outcome.Key));
+            sb.Append(",\"label\":").Append(Q(d.Outcome.Label));
+            sb.Append(",\"reason\":").Append(Q(d.Outcome.Reason)).Append('}');
+        }
+
+        if (d.Missing.Count > 0)
+        {
+            sb.Append(",\"missing\":[");
+            for (int i = 0; i < d.Missing.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                sb.Append("{\"field\":").Append(Q(d.Missing[i].Field));
+                sb.Append(",\"reason\":\"").Append(d.Missing[i].Reason).Append('"');
+                sb.Append(",\"note\":").Append(Q(d.Missing[i].Note)).Append('}');
+            }
+            sb.Append(']');
+        }
+
         sb.Append('}');
     }
 

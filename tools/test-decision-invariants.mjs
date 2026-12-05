@@ -132,21 +132,30 @@ internal static class T
         Check("callback 允许 certain", d4.Confidence == ConfidenceKind.Certain);
 
         // schema 是硬门槛：当前能读，当前+1 必须被拒（且带可读原因）
-        var okJson = @"{""schema"":2,""meta"":{""seed"":""X""},""floors"":[],""choices"":[],""shops"":[],""map"":[]}";
+        var okJson = @"{""schema"":3,""meta"":{""seed"":""X""},""floors"":[],""choices"":[],""shops"":[],""map"":[],""decisions"":[]}";
         try
         {
             var okSnap = RunSnapshot.Parse(okJson);
-            Check("schema=2 可解析", okSnap.Meta.Seed == "X", okSnap.Meta.Seed);
-        }
-        catch (Exception ex) { Check("schema=2 可解析", false, ex.Message); }
+            Check("schema=当前(3) 可解析", okSnap.Meta.Seed == "X", okSnap.Meta.Seed);
 
-        var futureJson = okJson.Replace(@"""schema"":2", @"""schema"":3");
+        // 向后兼容：schema:2 的旧数据仍必须可读（4b 的"旧字段一个不删、旧数据仍可读"）
+        var oldJson = okJson.Replace(@"""schema"":3", @"""schema"":2");
+        try
+        {
+            var oldSnap = RunSnapshot.Parse(oldJson);
+            Check("schema=2 旧数据仍可读", oldSnap.Meta.Seed == "X");
+        }
+        catch (Exception ex) { Check("schema=2 旧数据仍可读", false, ex.Message); }
+        }
+        catch (Exception ex) { Check("schema=当前(3) 可解析", false, ex.Message); }
+
+        var futureJson = okJson.Replace(@"""schema"":3", @"""schema"":4");
         var rejected = false;
         var reason = "";
         try { RunSnapshot.Parse(futureJson); }
         catch (SchemaUnsupportedException ex) { rejected = true; reason = ex.Message; }
         catch (Exception ex) { reason = ex.GetType().Name; }
-        Check("schema=当前+1 被拒且原因含版本号", rejected && reason.Contains("schema=3"), reason);
+        Check("schema=当前+1 被拒且原因含版本号", rejected && reason.Contains("schema=4"), reason);
 
         // 压平检测：两个不同前缀归一成同一末段 → 必须报告，且带两条原始路径
         var col = DecisionSchema.FindFlattenCollisions(new[] { "X.options.Y", "Z.options.Y" });

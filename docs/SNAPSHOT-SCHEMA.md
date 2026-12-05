@@ -1,6 +1,6 @@
 # SNAPSHOT-SCHEMA · `runs/<seed>.json` 字段契约（冻结）
 
-**版本**：`schema: 2`（`Recorder.BuildJson` 写死的常量，必须等于 `RunSnapshot.CurrentSchema`）
+**版本**：`schema: 3`（`Recorder.BuildJson` 写死的常量，必须等于 `RunSnapshot.CurrentSchema`）
 
 > **`schema` 是硬门槛，不是标签。** `RunSnapshot.Parse` 读到 `schema > CurrentSchema` 会抛
 > `SchemaUnsupportedException`，分享卡被丢弃并 `Warn` 一条原因（进 `warnings[]`）。
@@ -68,6 +68,26 @@
 > **`bossLine` / `deckStat` / `potionStat` 的来源是"保存那一刻的活对象"（`_lastRun`），
 > 不是历史快照。**因此对一局已结束的 run 重算这批字段，得到的是**最后一层**的值，
 > 不是任意历史层的值。这是 §7 里 `S9 同刻一致` 的已知限制。
+
+---
+
+## 2.5 `decisions[]`（schema:3 新增，与 `choices[]` 并存）
+
+4b 起新增。**旧字段一个不删**，`choices[]` 仍按原样写出——并存一轮，等真实数据证明
+`decisions[]` 正确后再谈替换。
+
+| 字段 | 类型 | 何时写入 | 写入者 | 消费者 | 缺失时的表现 |
+|---|---|---|---|---|---|
+| `id` | string，`<Kind>#<act>#<floor>#<col>,<row>#<seq>` | 每次 `Save()` 由内存聚合生成 | `Recorder.RebuildDecisionsInMemory` | `check-decisions-consistency` | 形态不符由 D5 报红 |
+| `kind` | enum 名（`CardReward`/`Event`/…） | 同上 | 同上 | 同上 | 缺失 → 一致性门 D5 报红 |
+| `act` `floor` `col` `row` `seq` | int | 同上 | 同上 | 同上 | 缺失 → 定位不到层 |
+| `evidence` | `Callback`/`Diff`/`Poll`/`Manual` | 同上（按既有采集成因） | 同上 | 同上 | 缺失 → 无法判断可信度 |
+| `confidence` | `Certain`/`Inferred`/`Unknown` | 同上，受 evidence 上限约束 | `Decision.ApplyEvidence` | 同上 | 缺失 → 视为 Unknown |
+| `candidates[]` | `{key,id,title,kind,price?}` | 同上 | 同上 | 同上 | 少于 2 个 → D4 报红 |
+| `outcome` | `{key,label,reason}` \| 缺省 | 同上 | `Decision.SetOutcome` | 同上 | `key` 不在候选且无 `reason` → D3 报红 |
+| `missing[]` | `{field,reason,note}` | 同上 | `Decision.AddMissing` | 同上 | 缺失即可读性下降 |
+
+**`granted` 不进 `decisions[]`**（没有候选就没有决策点）。
 
 ---
 

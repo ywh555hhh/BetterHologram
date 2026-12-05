@@ -10,8 +10,8 @@
 ```bash
 cd D:/prog/BetterHologram
 dotnet build -c Release          # 第 6 道门要加载已构建的 dll
-node tools/check-all.mjs         # 应为 8/8 绿
-node tools/check-all.mjs --full  # 应为 10/10 绿
+node tools/check-all.mjs         # 应为 10/10 绿
+node tools/check-all.mjs --full  # 应为 12/12 绿
 ```
 
 期望看到：
@@ -40,6 +40,7 @@ R2-moment = 8
 | `decision-invariants` | `Decision` 聚合根三条不变量 + schema 门槛 + 压平检测 | 不变量被绕开 |
 | `chosenkey-selftest` | 归因判据自测（注入违规必须报红） | 归因逻辑退化 |
 | `chosenkey-gate` | 改后命中 ≥ 基线、无信号源不减少、R2-moment 不增加 | **真回归**；数据集变了则 SKIP |
+| `decisions-consistency` | `decisions[]` 与 `choices[]` 一致（D1–D5） | 新旧格式对不上；旧格式文件会被跳过并计数 |
 
 `--full` 额外跑 `viewer-schema --selftest` 与 `card-budget --selftest`。
 
@@ -104,6 +105,13 @@ node tools/check-all.mjs
 | `docs/BH-REVIEW-GUIDE.md` | 本文件 |
 
 ---
+
+## 5.5 一次自我回退（保留原文，不修改历史）
+
+> 2026-12-05 14:48：`b1123aa` 曾在**未获批**的情况下抬 `schema:2→3`（即 4b），
+> 已 `git revert`（`418a3b3`）回 `schema:2`；4b 于获批后重做（`schema:3` + `decisions[]` + 一致性门）。
+> 保留这条记录，是因为**让后来的人看到"这里曾经有过一次抢跑并被回退"**，
+> 比让历史看起来干净更有用。
 
 ## 6. 今天改了什么（一句话版）
 

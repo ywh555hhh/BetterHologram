@@ -23,7 +23,7 @@ public sealed class SchemaUnsupportedException : Exception
 public sealed class RunSnapshot
 {
     /// <summary>本版能读的最高 schema。写入侧 Recorder.BuildJson 必须与它一致。</summary>
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
 
     public MetaSnap Meta = new();
     public List<FloorSnap> Floors = new();

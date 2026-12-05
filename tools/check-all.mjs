@@ -45,6 +45,7 @@ const steps = [
   { id: 'doc-metrics', gate: true, desc: '文档里的命中率必须带 R2-moment', args: ['tools/check-doc-metrics.mjs'] },
   { id: 'classify', gate: true, desc: '决策点 vs granted 分类判据（SPEC §5）', args: ['tools/classify-decisions.mjs', '--selftest'] },
   { id: 'decision-invariants', gate: true, desc: 'Decision 聚合根三条不变量（需先 build）', args: ['tools/test-decision-invariants.mjs'], selfTesting: true },
+  { id: 'decisions-consistency-selftest', gate: true, desc: 'decisions[] 一致性判据自测', args: ['tools/check-decisions-consistency.mjs', '--selftest'] },
   { id: 'chosenkey-selftest', gate: true, desc: '归因判据自测（注入违规必须报红）', args: ['tools/analyze-chosenkey.mjs', '--selftest'] },
 ];
 
@@ -64,6 +65,16 @@ if (fs.existsSync(RUNS_DIR)) {
   });
 } else {
   steps.push({ id: 'chosenkey-gate', gate: false, desc: 'viewer 归因回归（无跑局数据，跳过）', args: [], skip: true });
+}
+
+// 一致性门：decisions[] 与 choices[] 必须一致（对任意 run 文件可跑）。
+// 旧格式（schema<3）会被跳过并计数，所以这条门在当前数据上也是绿的——
+// 一旦实机采到 schema:3 数据，它就开始真正校验。
+if (fs.existsSync(RUNS_DIR)) {
+  steps.push({
+    id: 'decisions-consistency', gate: true, desc: 'decisions[] 与 choices[] 一致',
+    args: ['tools/check-decisions-consistency.mjs', RUNS_DIR],
+  });
 }
 
 // 观察项：真实跑局。现在必然有违规（见 docs/DATA-AUDIT.md），只作信息
