@@ -41,6 +41,7 @@ const steps = [
   { id: 'viewer-schema', gate: true, desc: 'viewer 字段 ⊆ schema', args: ['tools/check-viewer-schema.mjs'] },
   { id: 'card-budget', gate: true, desc: '分享卡排版预算', args: ['tools/check-card-budget.mjs'] },
   { id: 'classify', gate: true, desc: '决策点 vs granted 分类判据（SPEC §5）', args: ['tools/classify-decisions.mjs', '--selftest'] },
+  { id: 'decision-invariants', gate: true, desc: 'Decision 聚合根三条不变量（需先 build）', args: ['tools/test-decision-invariants.mjs'] },
 ];
 
 if (full) {
