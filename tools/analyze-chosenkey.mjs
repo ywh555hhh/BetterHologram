@@ -47,9 +47,21 @@ function loadRuns(target, minFloors) {
 
 function tally(runs) {
   const byKind = {};
-  const t = { decisions: 0, legacyHits: 0, newHits: 0, noSignal: 0, keyResolvable: 0, pickedNull: 0, mismatches: [] };
+  const t = { decisions: 0, legacyHits: 0, newHits: 0, noSignal: 0, keyResolvable: 0, pickedNull: 0, r2Moment: 0, mismatches: [] };
 
   for (const { file, doc } of runs) {
+    // R2-moment：同一 (kind|floor|roomId) 出现多条且候选数递增 = 候选跨时刻累加。
+    // 这是反向指标：命中率会因"候选越攒越多"而虚高，必须有它盯着。
+    const groups = new Map();
+    for (const c of doc.choices || []) {
+      const k = `${c.kind}|${c.floor}|${c.roomId ?? ''}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push((c.options || []).length);
+    }
+    for (const sizes of groups.values()) {
+      if (sizes.length > 1 && sizes.some((n, i) => i > 0 && n > sizes[i - 1])) t.r2Moment++;
+    }
+
     for (const c of doc.choices || []) {
       if (isGranted(c)) continue;
       const kind = c.kind || 'unknown';
@@ -82,6 +94,7 @@ const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
 function render(t, byKind, dataset, minFloors, analyzed) {
   const L = [];
+  L.push(`R2-moment = ${t.r2Moment}（反向指标：候选跨时刻累加，增加即记录质量退化）`);
   L.push(`数据集：${datasetLabel(dataset)}（min-floors=${minFloors}，统计 ${analyzed} 局）`);
   L.push('');
   L.push('| kind | 决策点 | 有 chosenKey | 改前命中 | 改后命中 | 无信号源 |');
@@ -92,7 +105,7 @@ function render(t, byKind, dataset, minFloors, analyzed) {
   L.push(`| **合计** | **${t.decisions}** | **${t.keyResolvable}** | **${t.legacyHits}** | **${t.newHits}** | **${t.noSignal}** |`);
   L.push('');
   L.push(`命中率（占决策点）：改前 ${t.legacyHits}/${t.decisions} = ${pct(t.legacyHits, t.decisions)}` +
-    ` → 改后 ${t.newHits}/${t.decisions} = ${pct(t.newHits, t.decisions)}`);
+    ` → 改后 ${t.newHits}/${t.decisions} = ${pct(t.newHits, t.decisions)}（R2-moment=${t.r2Moment}）`);
   L.push(`无信号源：${t.noSignal}（其中 ${t.pickedNull} 条连 picked 都没有）——改造不允许减少这个数，减少就说明在猜`);
   L.push(`多个候选同时被标已选（必须为 0）：${t.mismatches.length}`);
   return L.join('\n');
@@ -187,7 +200,7 @@ function main() {
     decisions: t.decisions,
     // 旧口径（383 总量 / 273 picked）已作废，仅作历史注记；任何门都不许用它做判定。
     legacyHitsForHistoryOnly: t.legacyHits,
-    newHits: t.newHits, noSignal: t.noSignal, keyResolvable: t.keyResolvable,
+    newHits: t.newHits, noSignal: t.noSignal, keyResolvable: t.keyResolvable, r2Moment: t.r2Moment,
   };
 
   if (argv.includes('--json')) console.log(JSON.stringify({ ...snap, byKind, mismatches: t.mismatches }, null, 2));
@@ -227,11 +240,15 @@ function main() {
     if (t.newHits < want.newHits) problems.push(`改后命中回退：基线 ${want.newHits} → 现在 ${t.newHits}`);
     // ② 无信号源不得减少（减少就意味着在猜）
     if (t.noSignal < want.noSignal) problems.push(`无信号源被"修好"了：基线 ${want.noSignal} → 现在 ${t.noSignal}（疑似在猜）`);
+    // 反向指标：候选跨时刻累加变多 = 记录质量退化，即使命中率更好看
+    if (want.r2Moment !== undefined && t.r2Moment > want.r2Moment) {
+      problems.push(`R2-moment 增加：基线 ${want.r2Moment} → 现在 ${t.r2Moment}（候选在跨时刻累加，记录质量退化）`);
+    }
     if (problems.length) {
       console.error(`\n回归门失败：\n  ${problems.join('\n  ')}`);
       code = 1;
     } else if (!argv.includes('--json')) {
-      console.log(`\n回归门通过：改后命中 ${t.newHits} ≥ 基线 ${want.newHits}；无信号源 ${t.noSignal} 未被减少 ✅`);
+      console.log(`\n回归门通过：改后命中 ${t.newHits} ≥ 基线 ${want.newHits}；无信号源 ${t.noSignal} 未被减少；R2-moment ${t.r2Moment} ≤ 基线 ${want.r2Moment} ✅`);
     }
   }
 

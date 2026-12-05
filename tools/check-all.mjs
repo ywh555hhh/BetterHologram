@@ -42,6 +42,7 @@ const steps = [
   { id: 'audit', gate: true, desc: '数据层判据（SPEC R1/R2/R3/R5）', args: ['tools/audit.mjs', '--selftest', auditDir] },
   { id: 'viewer-schema', gate: true, desc: 'viewer 字段 ⊆ schema', args: ['tools/check-viewer-schema.mjs'] },
   { id: 'card-budget', gate: true, desc: '分享卡排版预算', args: ['tools/check-card-budget.mjs'] },
+  { id: 'doc-metrics', gate: true, desc: '文档里的命中率必须带 R2-moment', args: ['tools/check-doc-metrics.mjs'] },
   { id: 'classify', gate: true, desc: '决策点 vs granted 分类判据（SPEC §5）', args: ['tools/classify-decisions.mjs', '--selftest'] },
   { id: 'decision-invariants', gate: true, desc: 'Decision 聚合根三条不变量（需先 build）', args: ['tools/test-decision-invariants.mjs'], selfTesting: true },
   { id: 'chosenkey-selftest', gate: true, desc: '归因判据自测（注入违规必须报红）', args: ['tools/analyze-chosenkey.mjs', '--selftest'] },
