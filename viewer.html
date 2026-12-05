@@ -294,7 +294,14 @@ function select(act, col, row){
 
   body += renderSnapshot(floor);
 
-  choices.forEach((c, i) => body += renderChoice(c, floor.type, i));
+  const grantedOnFloor = choices.filter(isGrantedChoice);
+  choices.filter(c => !isGrantedChoice(c)).forEach((c, i) => body += renderChoice(c, floor.type, i));
+  if(grantedOnFloor.length){
+    body += `<div class="card"><div class="kind">获得（没有候选，不算抉择）</div>`
+      + grantedOnFloor.map(g => `<div class="opt"><span>${esc(g.picked || g.chosenTitle || "?")}</span>`
+          + `<span class="tag">${esc(g.note || "granted")}</span></div>`).join("")
+      + `</div>`;
+  }
 
   shops.forEach((s, i) => {
     body += `<div class="card"><div class="kind">商店货架</div>`
@@ -352,6 +359,11 @@ function renderSnapshot(f){
 }
 
 function renderChoice(c, floorType, idx){
+  // 防御：granted 不该走这里；万一走了，也只显示一行"获得"
+  if(isGrantedChoice(c)){
+    return `<div class="card"><div class="kind">获得</div><div class="opt"><span>${esc(c.picked || "?")}</span>`
+      + `<span class="tag">${esc(c.note || "granted")}</span></div></div>`;
+  }
   let label = KIND_LABEL[c.kind] || c.kind;
   if(c.kind === "event" && floorType === "Ancient") label = "先古存在 · 选项";
   const opts = c.options || [];
@@ -409,6 +421,14 @@ function resolveByKey(c){
   return res;
 }
 
+// 自动获得不是"做了选择"：候选 <2 且没有选择语义。判据与 tools/classify-decisions.mjs 一致。
+function isGrantedChoice(c){
+  const n = (c.options || []).length;
+  if(n >= 2) return false;
+  if(/acquired|obtained|granted/i.test(c.note || "")) return true;
+  return c.kind === "relic" && n < 2;
+}
+
 function isPicked(c, o){
   // 1) chosenKey 优先：它是"选项 id#出现序"，语义比 picked 稳定。
   const byKey = resolveByKey(c);
@@ -423,6 +443,19 @@ function isPicked(c, o){
 }
 
 function shareDecision(c){
+  // 自动获得不是抉择：分享成"一次获得"，不摆候选
+  if(isGrantedChoice(c)){
+    const ff = current.floor, mm = run.meta || {};
+    drawShare({
+      kicker: "一次获得",
+      title: `第 ${ff.floor} 层 · 获得` + (c.kind === "relic" ? " · 遗物" : ""),
+      meta: `${charName(mm.character)} · ${mm.ascension ? "进阶 " + mm.ascension : "普通"} · 第 ${ff.act + 1} 幕`,
+      floor: ff,
+      section: "获得（没有候选，不算抉择）",
+      options: []
+    });
+    return;
+  }
   if(!current) return;
   const f = current.floor, m = run.meta || {};
   const label = (c.kind === "event" && f.type === "Ancient") ? "先古存在" : (KIND_LABEL[c.kind] || c.kind);

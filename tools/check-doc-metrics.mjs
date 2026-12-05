@@ -37,6 +37,9 @@ const TARGETS = [
 
 const HISTORY = /已作废|历史注记|旧口径|仅历史/;
 const METRIC = /命中率[^\n]{0,40}?\d+(\.\d+)?\s*%/;
+// 可回答率（SPEC R4）同样会自己变好看：并上更多候选就能抬。必须带两个反向数。
+const ANSWERABLE = /可回答率[^\n]{0,40}?\d+(\.\d+)?\s*%/;
+const ANSWERABLE_PAIRED = /R2-moment\s*=\s*\d+[\s\S]{0,40}R1-dedup\s*=\s*\d+/;
 const PAIRED = /[（(]\s*R2-moment\s*=/;
 
 /** 返回违规行：{file, line, text} */
@@ -47,10 +50,14 @@ export function scan(files, read = (p) => fs.readFileSync(p, 'utf8')) {
     const lines = read(f).split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (!METRIC.test(line)) continue;
-      if (PAIRED.test(line)) continue;
       if (HISTORY.test(line)) continue;
-      bad.push({ file: path.relative(ROOT, f).replace(/\\/g, '/'), line: i + 1, text: line.trim().slice(0, 120) });
+      if (METRIC.test(line) && !PAIRED.test(line)) {
+        bad.push({ file: path.relative(ROOT, f).replace(/\\/g, '/'), line: i + 1, kind: '命中率', text: line.trim().slice(0, 120) });
+        continue;
+      }
+      if (ANSWERABLE.test(line) && !ANSWERABLE_PAIRED.test(line)) {
+        bad.push({ file: path.relative(ROOT, f).replace(/\\/g, '/'), line: i + 1, kind: '可回答率', text: line.trim().slice(0, 120) });
+      }
     }
   }
   return bad;
@@ -69,6 +76,8 @@ function selftest() {
     'history.md': '命中率 52.0% —— 已作废，仅历史注记',
     'halfwidth.md': '命中率 64.6% (R2-moment=8)',
     'no-percent.md': '命中率看起来不错',
+    'answerable-ok.md': '可回答率 49.5%（R2-moment=6，R1-dedup=24）',
+    'answerable-bad.md': '可回答率 49.5%',
   };
   const files = Object.keys(fake).map((n) => {
     const f = path.join(dir, n);
@@ -82,6 +91,8 @@ function selftest() {
   chk('历史/作废行豁免', !bad.some((b) => b.file.endsWith('history.md')));
   chk('半角括号也认', !bad.some((b) => b.file.endsWith('halfwidth.md')));
   chk('没有百分比的"命中率"不算', !bad.some((b) => b.file.endsWith('no-percent.md')));
+  chk('可回答率带两个反向数才通过', !bad.some((b) => b.file.endsWith('answerable-ok.md')));
+  chk('可回答率缺反向数要报红（注入违规）', bad.some((b) => b.file.endsWith('answerable-bad.md')));
 
   let fail = 0;
   for (const [n, ok] of cases) { if (!ok) fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}`); }

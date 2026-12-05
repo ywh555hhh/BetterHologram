@@ -80,8 +80,8 @@ if (fs.existsSync(RUNS_DIR)) {
 // 观察项：真实跑局。现在必然有违规（见 docs/DATA-AUDIT.md），只作信息
 if (fs.existsSync(RUNS_DIR)) {
   steps.push({
-    id: 'audit-runs', gate: false, desc: '真实跑局体检（信息项，不设门）',
-    args: ['tools/audit.mjs', '--min-floors=20', RUNS_DIR],
+    id: 'audit-runs', gate: false, desc: '真实跑局体检·归一后（信息项，不设门）',
+    args: ['tools/audit.mjs', '--normalize', '--min-floors=20', RUNS_DIR],
   });
 }
 

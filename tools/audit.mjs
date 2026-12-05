@@ -18,6 +18,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeDoc, answerability, mergeDuplicates } from './lib/normalize.mjs';
 
 // ---------- 判据 ----------
 
@@ -198,7 +199,29 @@ function selftest(fixtureDir) {
       console.log(`      实际 ${JSON.stringify(got)}`);
     }
   }
-  console.log(`\n${files.length - failed}/${files.length} 通过`);
+  // 归一化的合并规则自测：**核心是"不许误合并"**
+  const normCases = [];
+  const nc = (name, ok) => normCases.push([name, !!ok]);
+
+  const nA = { kind: 'card_reward', floor: 3, roomId: 'R1', options: [{ key: 'X#0' }, { key: 'Y#0' }, { key: 'Z#0' }], picked: 'X' };
+  const nB = { kind: 'card_reward', floor: 3, roomId: 'R1', options: [{ key: 'X#0' }, { key: 'Y#0' }, { key: 'Z#0' }], picked: 'X' };
+  nc('候选集完全相同 → 合并成 1 条', mergeDuplicates([nA, nB]).merged.length === 1);
+
+  const nC = { kind: 'card_reward', floor: 3, roomId: 'R1', options: [{ key: 'X#0' }, { key: 'Y#0' }, { key: 'Z#0' }, { key: 'W#0' }], picked: 'X' };
+  const m1 = mergeDuplicates([nA, nC]);
+  nc('超集且结果相同 → 合并并保留信息更多的一条', m1.merged.length === 1 && m1.merged[0].options.length === 4);
+
+  const nD = { kind: 'card_reward', floor: 3, roomId: 'R1', options: [{ key: 'X#0' }, { key: 'Y#0' }, { key: 'M#0' }], picked: 'Y' };
+  const m2 = mergeDuplicates([nA, nD]);
+  nc('候选集不同且结果不同 → 保留两条并标 dupSuspect', m2.merged.length === 2 && m2.merged.every((r) => r.dupSuspect));
+
+  const e1 = { kind: 'event', floor: 5, roomId: 'EV_A', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: 'A' };
+  const e2 = { kind: 'event', floor: 5, roomId: 'EV_B', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: 'B' };
+  nc('同层不同房间的同类决策 → 不合并', mergeDuplicates([e1, e2]).merged.length === 2);
+
+  for (const [n, ok] of normCases) { if (!ok) failed++; console.log((ok ? 'PASS  ' : 'FAIL  ') + '[normalize] ' + n); }
+
+  console.log('\n' + (files.length - failed) + '/' + files.length + ' 夹具通过（另有 ' + normCases.length + ' 条归一化用例）');
   process.exitCode = failed ? 1 : 0;
 }
 
@@ -206,6 +229,9 @@ function selftest(fixtureDir) {
 
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((a) => a.startsWith('--')));
+// --normalize：先做保守归一（granted 抽取 + 可证明的重复合并）再评判。
+// 评判对象是"交出去的那份记录"，raw 数据不被改写。
+const NORMALIZE = flags.has('--normalize');
 const rawArgs = argv.filter((a) => !a.startsWith('--'));
 // --min-choices / --min-floors：区分「真实跑局」与「早期探测残留的空壳文件」。
 // 历史目录里大量 1~2 条 choices 的残片会把汇总占比算歪。
@@ -235,9 +261,15 @@ if (flags.has('--selftest')) {
         console.error(`跳过不可解析：${f} — ${e.message}`);
         continue;
       }
-      const v = auditRun(doc, path.basename(f));
+      const norm = NORMALIZE ? normalizeDoc(doc) : null;
+      const judged = norm ? norm.doc : doc;
+      const ans = answerability(judged.choices || []);
+      const v = auditRun(judged, path.basename(f));
       all.push(...v);
       perFile.push({
+        answerable: ans.answerable, decisions: ans.total,
+        grants: norm ? norm.stats.grants : 0,
+        mergedFrom: norm ? norm.stats.decisionsRaw - norm.stats.decisionsMerged : 0,
         file: path.basename(f),
         choices: (doc.choices || []).length,
         floors: (doc.floors || []).length,
@@ -255,6 +287,13 @@ if (flags.has('--selftest')) {
     if (flags.has('--json')) {
       console.log(JSON.stringify({ files: real, excludedScraps: scraps.map((p) => p.file), summary: summarize(realAll), violations: realAll }, null, 2));
     } else {
+      const ansAll = perFile.reduce((a, p) => ({ answerable: a.answerable + (p.answerable || 0), decisions: a.decisions + (p.decisions || 0) }), { answerable: 0, decisions: 0 });
+      const byCode0 = summarize(all);
+      const rate = ansAll.decisions ? ((ansAll.answerable / ansAll.decisions) * 100).toFixed(1) : '0.0';
+      console.log(`可回答率 ${rate}%（R2-moment=${byCode0['R2-moment'] || 0}，R1-dedup=${byCode0['R1-dedup'] || 0}）` +
+        (NORMALIZE ? ` [已归一：抽取 granted ${perFile.reduce((a, p) => a + (p.grants || 0), 0)} 条，合并重复 ${perFile.reduce((a, p) => a + (p.mergedFrom || 0), 0)} 条]` : ' [raw]'));
+      console.log('');
+
       console.log(`审计 ${files.length} 局\n`);
       for (const p of real.slice().sort((a, b) => b.violations - a.violations)) {
         const rate = p.choices ? ((p.violations / p.choices) * 100).toFixed(0) : '0';
