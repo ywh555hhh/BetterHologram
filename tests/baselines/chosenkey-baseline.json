@@ -1,12 +1,14 @@
 {
   "dataset": {
-    "files": 6,
-    "bytes": 711644,
-    "sha256": "45f3be7870c74864"
+    "files": 106,
+    "bytes": 1213596,
+    "namesHash": "178288f5625e2507",
+    "sha256": "1c824b47adedf7bd"
   },
   "minFloors": 20,
+  "analyzed": 6,
   "decisions": 319,
-  "legacyHits": 135,
+  "legacyHitsForHistoryOnly": 135,
   "newHits": 161,
   "noSignal": 158,
   "keyResolvable": 32

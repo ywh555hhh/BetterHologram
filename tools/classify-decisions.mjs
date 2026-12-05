@@ -54,10 +54,12 @@ function loadRuns(target, minFloors) {
     if (!keep(doc)) continue;
     runs.push({ file: path.basename(f), doc });
   }
-  return { runs, dataset: datasetIdentity(all, keep) };
+  // 数据集哈希覆盖全部文件（不套过滤器）；analyzed 单独记录统计口径
+  return { runs, dataset: datasetIdentity(all) };
 }
 
 function tally(runs) {
+  // analyzed 只用于记录"这批数据里有多少条进了统计"，不参与数据集哈希
   const byKind = {};
   const t = {
     choices: 0, decisions: 0, granted: 0, candidatesMissing: 0,
@@ -83,9 +85,9 @@ function tally(runs) {
   return { t, byKind };
 }
 
-function render(t, byKind, dataset, minFloors) {
+function render(t, byKind, dataset, minFloors, analyzed) {
   const L = [];
-  L.push(`数据集：${datasetLabel(dataset)}（过滤器 min-floors=${minFloors}）`);
+  L.push(`数据集：${datasetLabel(dataset)}（min-floors=${minFloors}，统计 ${analyzed} 局）`);
   L.push(`choices ${t.choices} = 决策点 ${t.decisions} + granted ${t.granted}`);
   L.push(`其中 candidates_missing ${t.candidatesMissing}（采集缺陷，计入决策点分母，不计入归因失败）`);
   L.push(`决策点里有 picked 的 ${t.picked}，命中 ${t.hits} → 命中率 ${(t.picked ? (t.hits / t.picked) * 100 : 0).toFixed(1)}%`);
@@ -98,7 +100,8 @@ function render(t, byKind, dataset, minFloors) {
   return L.join('\n');
 }
 
-const snapshot = (t, dataset, minFloors) => ({
+const snapshot = (t, dataset, minFloors, analyzed) => ({
+  analyzed,
   dataset,
   // 过滤器也是数据集的一部分：'6 局完整跑局' 与 '全部 107 个文件' 是两批不同的数据，
   // 只记哈希而不记过滤器，读基线的人会以为两个数字可以直接比。
@@ -148,10 +151,10 @@ function main() {
   if (runs.length === 0) { console.error(`没找到满足条件的 run：${target}`); process.exitCode = 2; return; }
 
   const { t, byKind } = tally(runs);
-  const snap = snapshot(t, dataset, minFloors);
+  const snap = snapshot(t, dataset, minFloors, runs.length);
 
   if (argv.includes('--json')) console.log(JSON.stringify({ ...snap, byKind, violations: t.violations }, null, 2));
-  else console.log(render(t, byKind, dataset, minFloors));
+  else console.log(render(t, byKind, dataset, minFloors, runs.length));
 
   const writeTo = val('--write-baseline');
   if (writeTo) {

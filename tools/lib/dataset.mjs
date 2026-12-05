@@ -26,30 +26,39 @@ export function collectRunFiles(target) {
 
 /**
  * 计算数据集标识。
- * @param {string[]} files 已排序或未排序的文件路径
- * @param {(doc:any)=>boolean} [filter] 只统计符合条件的文件（例如 floors>=20）
+ *
+ * **刻意覆盖目录里的全部文件，不套用统计过滤器。**
+ * 原因：过滤器是"统计时怎么算"，不是"世界有没有变"。
+ * 一个空文件/一盘刚开始的局，过滤后会得到与基线相同的结论，
+ * 但世界确实变了——那时应该 exit 3（基线需重录），而不是假装没事。
+ * 统计口径（minFloors / analyzed 条数）单独记录，不参与哈希。
+ *
+ * @param {string[]} files 文件路径（顺序无关）
  */
-export function datasetIdentity(files, filter) {
-  const rows = [];
+export function datasetIdentity(files) {
   const h = crypto.createHash('sha256');
+  let count = 0;
+  let bytes = 0;
+  const names = [];
   for (const f of [...files].sort()) {
     let buf;
     try { buf = fs.readFileSync(f); } catch { continue; }
-    if (filter) {
-      let doc;
-      try { doc = JSON.parse(buf.toString('utf8')); } catch { continue; }
-      if (!filter(doc)) continue;
-    }
     const name = path.basename(f);
     h.update(name);
     h.update('\0');
     h.update(crypto.createHash('sha256').update(buf).digest('hex'));
     h.update('\n');
-    rows.push({ name, bytes: buf.length });
+    count++;
+    bytes += buf.length;
+    names.push(name);
   }
+  // namesHash：仅文件名的哈希，便于人读"是不是同一批文件"
+  const namesHash = crypto.createHash('sha256').update(names.join('\n')).digest('hex').slice(0, 16);
   return {
-    files: rows.length,
-    bytes: rows.reduce((s, r) => s + r.bytes, 0),
+    files: count,
+    bytes,
+    namesHash,
+    // sha256 同时含文件名与内容，比 namesHash 更严：改名不会漏检，改内容也会触发
     sha256: h.digest('hex').slice(0, 16),
   };
 }
@@ -60,3 +69,6 @@ export const datasetLabel = (d) => (d ? `${d.files} 文件 / ${(d.bytes / 1024).
 /** 两个标识是否同一数据集 */
 export const sameDataset = (a, b) =>
   !!a && !!b && a.files === b.files && a.sha256 === b.sha256;
+
+/** 报告里用的短标识：文件数 + sha 前 8 位 + 文件名哈希前 8 位 */
+export const datasetShort = (d) => (d ? `${d.files}f / ${d.sha256.slice(0, 8)} / names ${d.namesHash.slice(0, 8)}` : '未知');

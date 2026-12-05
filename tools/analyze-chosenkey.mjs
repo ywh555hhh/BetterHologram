@@ -41,7 +41,8 @@ function loadRuns(target, minFloors) {
     if (!keep(d)) continue;
     runs.push({ file: path.basename(f), doc: d });
   }
-  return { runs, dataset: datasetIdentity(all, keep) };
+  // 数据集哈希覆盖全部文件（不套过滤器）
+  return { runs, dataset: datasetIdentity(all) };
 }
 
 function tally(runs) {
@@ -79,9 +80,9 @@ function tally(runs) {
 
 const pct = (a, b) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
 
-function render(t, byKind, dataset, minFloors) {
+function render(t, byKind, dataset, minFloors, analyzed) {
   const L = [];
-  L.push(`数据集：${datasetLabel(dataset)}（过滤器 min-floors=${minFloors}）`);
+  L.push(`数据集：${datasetLabel(dataset)}（min-floors=${minFloors}，统计 ${analyzed} 局）`);
   L.push('');
   L.push('| kind | 决策点 | 有 chosenKey | 改前命中 | 改后命中 | 无信号源 |');
   L.push('|---|---:|---:|---:|---:|---:|');
@@ -181,10 +182,16 @@ function main() {
   }
 
   const { t, byKind } = tally(runs);
-  const snap = { dataset, minFloors, decisions: t.decisions, legacyHits: t.legacyHits, newHits: t.newHits, noSignal: t.noSignal, keyResolvable: t.keyResolvable };
+  const snap = {
+    dataset, minFloors, analyzed: runs.length,
+    decisions: t.decisions,
+    // 旧口径（383 总量 / 273 picked）已作废，仅作历史注记；任何门都不许用它做判定。
+    legacyHitsForHistoryOnly: t.legacyHits,
+    newHits: t.newHits, noSignal: t.noSignal, keyResolvable: t.keyResolvable,
+  };
 
   if (argv.includes('--json')) console.log(JSON.stringify({ ...snap, byKind, mismatches: t.mismatches }, null, 2));
-  else console.log(render(t, byKind, dataset, minFloors));
+  else console.log(render(t, byKind, dataset, minFloors, runs.length));
 
   const writeTo = val('--write-baseline');
   if (writeTo) {
