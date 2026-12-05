@@ -96,6 +96,65 @@ function render(t, byKind) {
   return L.join('\n');
 }
 
+// ---------- 自测：判据本身（硬规矩：检查器必须有"注入违规必须报红"的自测） ----------
+
+function selftest() {
+  const cases = [];
+  const chk = (name, pass, detail) => cases.push([name, !!pass, detail]);
+
+  // (1) chosenKey 能解析时，新逻辑命中、旧逻辑落空 —— 证明改造确实有作用
+  const c1 = {
+    kind: 'event', picked: 'DOORS_OF_LIGHT_AND_DARK', chosenKey: 'DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT#0',
+    options: [
+      { key: 'DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.LIGHT#0', id: 'LIGHT', title: '光之门' },
+      { key: 'DOORS_OF_LIGHT_AND_DARK.pages.INITIAL.options.DARK#0', id: 'DARK', title: '暗之门' },
+    ],
+  };
+  chk('复合路径：新逻辑唯一命中第一个', c1.options.filter((o) => isPicked(c1, o)).length === 1 && isPicked(c1, c1.options[0]));
+  chk('复合路径：旧逻辑一个都没命中（证明改造有作用）', c1.options.filter((o) => isPickedLegacy(c1, o)).length === 0);
+
+  // (2) 短形态 option.key 也能匹配复合 chosenKey（尾段兜底）
+  const c2 = { ...c1, options: [{ key: 'LIGHT#0', id: 'LIGHT', title: '光之门' }, { key: 'DARK#0', id: 'DARK', title: '暗之门' }] };
+  chk('尾段兜底：短 option.key 匹配复合 chosenKey', isPicked(c2, c2.options[0]) && !isPicked(c2, c2.options[1]));
+
+  // (3) 同 id 多份：#n 区分
+  const c3 = {
+    kind: 'event', picked: null, chosenKey: 'EVT.options.CARD#1',
+    options: [{ key: 'EVT.options.CARD#0', id: 'CARD', title: '卡' }, { key: 'EVT.options.CARD#1', id: 'CARD', title: '卡' }],
+  };
+  chk('同 id 多份：#1 只命中第二份', isPicked(c3, c3.options[1]) && !isPicked(c3, c3.options[0]));
+
+  // (4) 歧义不猜：两个候选尾段都相同（构造异常数据）→ resolveByKey 返回 null 并退回 picked
+  const c4 = {
+    kind: 'event', picked: 'X', chosenKey: 'A.options.X#0',
+    options: [{ key: 'B.options.X#0', id: 'X' }, { key: 'C.options.X#0', id: 'X' }],
+  };
+  chk('歧义时 resolveByKey 返回 null（不猜）', resolveByKey(c4) === null);
+
+  // (5) 不许出现"两个已选"：chosenKey 命中 + picked 指向另一个，只能有一个
+  const c5 = {
+    kind: 'event', picked: 'LEAFY_POULTICE', chosenKey: 'SMALL_CAPSULE#0',
+    options: [{ key: 'SMALL_CAPSULE#0', id: 'SMALL_CAPSULE' }, { key: 'LEAFY_POULTICE#0', id: 'LEAFY_POULTICE' }],
+  };
+  chk('chosenKey 权威：不会同时标两个已选', c5.options.filter((o) => isPicked(c5, o)).length === 1);
+
+  // (6) granted 不进决策分母
+  chk('自动获得遗物不算决策点', isGranted({ kind: 'relic', options: [], note: 'relic acquired' }));
+  chk('三选一算决策点', !isGranted({ kind: 'card_reward', options: [1, 2, 3] }));
+
+  // (7) 无信号源判定：既无可用 chosenKey，legacy 也全落空
+  const c7 = { kind: 'rest_site', picked: 'heal', chosenKey: null, options: [{ id: 'REST' }, { id: 'SMITH' }] };
+  chk('无信号源被识别（不当作可修）', resolveByKey(c7) === null && c7.options.every((o) => !isPickedLegacy(c7, o)));
+
+  let bad = 0;
+  for (const [name, pass, detail] of cases) {
+    if (!pass) bad++;
+    console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}` + (pass || !detail ? '' : ` — ${detail}`));
+  }
+  console.log(`\n${cases.length - bad}/${cases.length} 通过`);
+  return bad === 0;
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const val = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null; };
@@ -104,8 +163,12 @@ function main() {
   const minFloorsArg = argv.find((a) => a.startsWith('--min-floors='));
   const minFloors = minFloorsArg ? Number(minFloorsArg.split('=')[1]) : 20;
 
+  if (argv.includes('--selftest')) {
+    process.exitCode = selftest() ? 0 : 1;
+    return;
+  }
   if (!target) {
-    console.error('用法：node tools/analyze-chosenkey.mjs [--gate|--markdown] <runs 目录>');
+    console.error('用法：node tools/analyze-chosenkey.mjs [--gate|--markdown|--selftest] <runs 目录>');
     process.exitCode = 2;
     return;
   }

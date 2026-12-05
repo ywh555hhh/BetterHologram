@@ -31,11 +31,12 @@
   "missingValuePolicy": "render-as-question-mark",
   "rules": [
     { "id": "CB1", "enforced": true,  "desc": "画布尺寸在 ShareCard 与 ShareExporter 中一致", "why": "两处不一致会画出被裁切的卡" },
-    { "id": "CB2", "enforced": false, "desc": "所有绘制字号 >= minFontSize", "why": "手机缩放到 390pt 宽时，12px 约等于 4.3pt，不可读" },
-    { "id": "CB3", "enforced": false, "desc": "截断测量必须使用该行实际字号", "why": "用 30 号字测量 28 号行会多截掉字符" },
+    { "id": "CB2", "enforced": true,  "desc": "所有绘制字号 >= minFontSize", "why": "手机缩放到 390pt 宽时，12px 约等于 4.3pt，不可读" },
+    { "id": "CB3", "enforced": true,  "desc": "截断测量必须使用该行实际字号", "why": "用 30 号字测量 28 号行会多截掉字符" },
     { "id": "CB4", "enforced": true,  "desc": "缺失值不得渲染为 0", "why": "0 血和未知血量必须可区分（SPEC S1-S7）" },
     { "id": "CB5", "enforced": true,  "desc": "候选行数必须有上限并显式提示溢出", "why": "候选过多时卡片不能溢出画布" },
-    { "id": "CB6", "enforced": true,  "desc": "单行名字右侧必须为 id 列留 >= 300 的余量", "why": "id 列宽 260 且右对齐，余量不足会让长名字压住 id，归因不可读" }
+    { "id": "CB6", "enforced": true,  "desc": "单行名字右侧必须为 id 列留 >= 300 的余量", "why": "id 列宽 260 且右对齐，余量不足会让长名字压住 id，归因不可读" },
+    { "id": "CB7", "enforced": false, "status": "known-residual", "idBudgetPx": 180, "desc": "id 字形宽 > 180px（18 号字约 20 字符）时仍会压住名字", "why": "CB6 只保证留出 300 余量，保证不了任意长度 id 都不重叠；触发条件是 option.id 字符数 > 20" }
   ]
 }
 ```
@@ -136,6 +137,33 @@ node tools/check-card-budget.mjs --selftest# 注入已知违规，验证每条�
 
 「建议字号不要太小」「尽量截断」这类句子无法验收，也无法回归。
 本文件的每条约束都对应脚本里的一段断言；写不进断言的约束不许进这张表。
+
+---
+
+## 4.5 已知残余 CB7（不是门，是登记）
+
+CB6 把名字右侧预留从 210 抬到 300，**修好了常见情况，不是彻底闭环**。
+
+- 名字右端固定在 `W − 300`；选中态下 id 右对齐的绘制起点是 `W − 28 − 92 = W − 120`。
+- 两者不重叠的条件是 **id 字形宽 ≤ 180px**（`300 − 120`），18 号字约 **18–20 个字符**。
+- **触发条件**：`option.id` 字符数 > 20 时仍可能被压住。
+- 彻底解法（需改 json 阈值，另行报批）：预留提到 380+，或让 id 换到第二行（要改 `rowH`）。
+- 判定：`tools/check-card-budget.mjs` 会从**源码常量**推算这个 180px 预算并与本条目比对，
+  但**不设门**——它是登记，不是"已修好"。
+
+### 同 id 多份（`#n > 1`）怎么选
+
+`chosenKey` 与 `option.key` 都是 `id#occurrence` 形式，**整串含 `#n`**，同 id 多份天然可区分。
+`viewer` 的 `resolveByKey` 规则：
+
+1. 先整串比较；
+2. 整串不中时，比 `.options.<ID>#<n>` 尾段（兼容复合路径与短形态混用）；
+3. **命中必须唯一**：命中 ≥2 个返回 `null`，退回 `picked`，**不猜**。
+
+实测（383 条 choices）：`#n > 0` 的 `chosenKey` **0 条**，同一决策内重复 id **0 例**，
+当前没有需要消歧的数据；规则为将来准备。
+
+---
 
 参考规格里的「高度必须实测」在本卡的落地方式是 **CB5 的行数上限 + 溢出提示**：
 本卡的绘制是流式往下排（`oy += rowH`），不同候选数会产生不同高度，

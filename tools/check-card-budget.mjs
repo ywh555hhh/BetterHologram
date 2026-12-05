@@ -229,6 +229,21 @@ function runChecks(budget, sources) {
     `maxRows=${rb.maxRows} 溢出提示=${rb.overflowHint} 行高夹取=[${rb.min},${rb.max}] ` +
     `预算=[${budget.rowHeight.min},${budget.rowHeight.max}]`);
 
+  // CB7（登记项，不设门）：id 列预留预算 = 名字右侧预留 − id 右侧边距 − 选中态左移
+  // 数字从源码常量推算，json 里的 idBudgetPx 只作为"文档声称值"用来比对。
+  const idGeom = sources.card.match(/X \+ W - (\d+) - \(o\.Picked \? (\d+) : 0\)/);
+  const cb7meta = budget.rules.find((r) => r.id === 'CB7') || {};
+  if (idGeom) {
+    const derived = budget.nameRightReserve - Number(idGeom[1]) - Number(idGeom[2]);
+    const claimed = cb7meta.idBudgetPx;
+    add('CB7', claimed === derived,
+      `源码推算 id 预算 ${derived}px（${budget.nameRightReserve} − ${idGeom[1]} − ${idGeom[2]}），文档声称 ${claimed}px；` +
+      `触发条件 option.id 字符数 > 20`,
+      { offenders: claimed === derived ? [] : ['文档与源码不一致：改了布局就要重算这条登记'] });
+  } else {
+    add('CB7', false, '未找到 id 绘制坐标，无法推算预算');
+  }
+
   // CB6 名字宽度余量
   const needMargin = budget.nameRightReserve ?? 300;
   const marginOk = fit.margin !== null && fit.margin >= needMargin;

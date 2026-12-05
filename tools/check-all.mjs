@@ -41,7 +41,8 @@ const steps = [
   { id: 'viewer-schema', gate: true, desc: 'viewer 字段 ⊆ schema', args: ['tools/check-viewer-schema.mjs'] },
   { id: 'card-budget', gate: true, desc: '分享卡排版预算', args: ['tools/check-card-budget.mjs'] },
   { id: 'classify', gate: true, desc: '决策点 vs granted 分类判据（SPEC §5）', args: ['tools/classify-decisions.mjs', '--selftest'] },
-  { id: 'decision-invariants', gate: true, desc: 'Decision 聚合根三条不变量（需先 build）', args: ['tools/test-decision-invariants.mjs'] },
+  { id: 'decision-invariants', gate: true, desc: 'Decision 聚合根三条不变量（需先 build）', args: ['tools/test-decision-invariants.mjs'], selfTesting: true },
+  { id: 'chosenkey-selftest', gate: true, desc: '归因判据自测（注入违规必须报红）', args: ['tools/analyze-chosenkey.mjs', '--selftest'] },
 ];
 
 if (full) {
@@ -83,6 +84,17 @@ for (const st of steps) {
   results.push({ ...st, code: r.status ?? 2, tail: lines.slice(-6), firstLines: lines.slice(0, 6) });
 }
 
+// 硬规矩（tools/README.md）：没有 --selftest 的检查器不许进 check-all。
+// 例外：本身就是测试的脚本用 selfTesting 标记。这里做静态校验，不靠自觉。
+const selftestViolations = [];
+for (const st of steps) {
+  if (!st.gate || st.selfTesting) continue;
+  const src = fs.readFileSync(path.join(ROOT, st.args[0]), 'utf8');
+  if (!src.includes("'--selftest'") && !src.includes('"--selftest"')) {
+    selftestViolations.push(st.id);
+  }
+}
+
 const gates = results.filter((r) => r.gate);
 const passed = gates.filter((r) => r.code === 0).length;
 const failed = gates.filter((r) => r.code !== 0);
@@ -110,4 +122,7 @@ if (asJson) {
   }
 }
 
-process.exitCode = failed.length ? 1 : 0;
+if (selftestViolations.length) {
+  console.error(`\n违反 tools/README.md 硬规矩：以下 gate 没有 --selftest：${selftestViolations.join(', ')}`);
+}
+process.exitCode = (failed.length || selftestViolations.length) ? 1 : 0;
