@@ -43,7 +43,7 @@ const outcomeOf = (c) => c.chosenKey ?? c.picked ?? null;
 export function mergeDuplicates(rows) {
   const groups = new Map();
   for (const c of rows) {
-    const k = `${c?.kind ?? '?'}|${c?.floor ?? '?'}|${c?.roomId ?? ''}`;
+    const k = `${c?.kind ?? '?'}|${c?.floor ?? '?'}|${c?.roomId ?? ''}|${c?._seq ?? 0}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(c);
   }
@@ -134,6 +134,7 @@ export function normalizeDoc(doc) {
     }
   }
 
+  annotateSeqInFloor(decisions);
   const beforeDup = countDupGroups(decisions);
   const { merged, suspects } = mergeDuplicates(decisions);
   const afterDup = countDupGroups(merged);
@@ -153,11 +154,59 @@ export function normalizeDoc(doc) {
   };
 }
 
+/**
+ * 给每条 choices 计算「层内序号」（SPEC §0 要求的分组维度）。
+ *
+ * 为什么不能简单按出现顺序编号：那样每条都唯一，就永远判不出重复——
+ * 等于把门焊死在开的位置。
+ *
+ * 规则：**按"结果"划分**。
+ *   - 同一 (kind, floor, roomId) 内，出现过的第 k 个**不同的非空结果**记为 seq=k；
+ *   - 没有结果的（null）**继承前一个 seq**（找不到就 0）——它们与相邻那条是同一次决策的不同阶段。
+ * 这样：
+ *   - `3:ORBIT | 3:HAMMER_TIME | 3:QUASAR` → seq 0/1/2 → 三次真实决策，不判重复；
+ *   - `3:VOID_FORM | 3:null` → 两者 seq 相同 → 仍是重复；
+ *   - dialogue 页与真实事件页（结果相同）→ seq 相同 → 仍能识别为重复。
+ */
+export function annotateSeqInFloor(choices) {
+  // groupKey -> { order: Map<outcome,seq>, last, sets: Map<seq, Set<candidateKey>>, next }
+  const state = new Map();
+  for (const c of choices || []) {
+    const gk = `${c?.kind ?? '?'}|${c?.floor ?? '?'}|${c?.roomId ?? ''}`;
+    let st = state.get(gk);
+    if (!st) { st = { order: new Map(), last: 0, next: 1, sets: new Map() }; state.set(gk, st); }
+
+    const cands = (c?.options || []).map((o) => o.key ?? o.id ?? o.title ?? '?');
+    const prev = st.sets.get(st.last) || new Set();
+    // 与"当前序号"的候选集**完全不相交**且本行候选 >=2：这是另一次决策（同一层同房间可以有多次奖励）
+    const out = outcomeOf(c);
+    // 只有"结果还没出现过（或压根没有结果）"时，候选集完全不相交才说明是另一次决策；
+    // 结果相同说明是同一次决策的不同页（例如 dialogue 页 + 真实选项页），不能拆。
+    const disjointNewDecision = cands.length >= 2 && prev.size > 0
+      && !cands.some((k) => prev.has(k))
+      && (out == null || !st.order.has(out));
+    if (disjointNewDecision) {
+      c._seq = st.next++;
+    } else if (out == null) {
+      c._seq = st.last;
+    } else {
+      if (!st.order.has(out)) st.order.set(out, st.next++);
+      c._seq = st.order.get(out);
+      st.last = c._seq;
+    }
+
+    if (!st.sets.has(c._seq)) st.sets.set(c._seq, new Set());
+    for (const k of cands) st.sets.get(c._seq).add(k);
+    if (c._seq > st.last) st.last = c._seq;
+  }
+  return choices;
+}
+
 /** 统计"同一决策点多条"的组数（与 audit.mjs 的 R1-dedup 同判定） */
 export function countDupGroups(rows) {
   const groups = new Map();
   for (const c of rows) {
-    const k = `${c?.kind ?? '?'}|${c?.floor ?? '?'}|${c?.roomId ?? ''}`;
+    const k = `${c?.kind ?? '?'}|${c?.floor ?? '?'}|${c?.roomId ?? ''}|${c?._seq ?? 0}`;
     groups.set(k, (groups.get(k) || 0) + 1);
   }
   let n = 0;

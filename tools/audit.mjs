@@ -18,7 +18,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { normalizeDoc, answerability, mergeDuplicates } from './lib/normalize.mjs';
+import { normalizeDoc, answerability, mergeDuplicates, annotateSeqInFloor } from './lib/normalize.mjs';
 
 // ---------- 判据 ----------
 
@@ -50,8 +50,10 @@ const identities = (opt) =>
   [opt?.id, opt?.key, opt?.title].filter((x) => typeof x === 'string' && x.length > 0);
 
 /** 从一条 choice 推出它属于哪个决策点（用于查重与查时刻） */
+// R1-dedup 的分组键：kind|floor|roomId|seqInFloor（seqInFloor 由 normalize 的
+// annotateSeqInFloor 按"结果是否相同"推导，不是简单编号——否则永远判不出重复）。
 const decisionKey = (c) =>
-  [c?.kind ?? '?', c?.floor ?? '?', c?.roomId ?? ''].join('|');
+  [c?.kind ?? '?', c?.floor ?? '?', c?.roomId ?? '', c?._seq ?? 0].join('|');
 
 // ---------- 单局审计 ----------
 
@@ -224,6 +226,29 @@ function selftest(fixtureDir) {
   const m3 = mergeDuplicates([n1, n2]);
   nc('null vs 有结果但无包含关系 → 不合并（反向用例）', m3.merged.length === 2 && m3.merged.every((r) => r.dupSuspect));
 
+  // ---- seqInFloor 尺子用例（用户四个条件里的 1、2）----
+  // 条件 2：同层同房间三次不同结果 → 三条不同序号，都不算重复
+  const t3 = annotateSeqInFloor([
+    { kind: 'card_reward', floor: 17, roomId: 'OROBAS', options: [{ key: 'A#0' }, { key: 'B#0' }, { key: 'C#0' }], picked: 'A' },
+    { kind: 'card_reward', floor: 17, roomId: 'OROBAS', options: [{ key: 'D#0' }, { key: 'E#0' }, { key: 'F#0' }], picked: 'D' },
+    { kind: 'card_reward', floor: 17, roomId: 'OROBAS', options: [{ key: 'G#0' }, { key: 'H#0' }, { key: 'I#0' }], picked: 'G' },
+  ]);
+  nc('同层同房间三次真实决策 → 三个序号、互不重复', new Set(t3.map((c) => c._seq)).size === 3);
+
+  // 条件 1：dialogue 页（1 个"继续"）与真实事件页（结果相同）必须仍被判为同一次决策
+  const dlg = annotateSeqInFloor([
+    { kind: 'event', floor: 46, roomId: 'THE_ARCHITECT', options: [{ key: 'THE_ARCHITECT.dialogue.0' }], picked: 'THE_ARCHITECT' },
+    { kind: 'event', floor: 46, roomId: 'THE_ARCHITECT', options: [{ key: 'X#0' }, { key: 'Y#0' }], picked: 'THE_ARCHITECT' },
+  ]);
+  nc('dialogue 页与真实页仍判为同一决策（真重复不许放过）', dlg[0]._seq === dlg[1]._seq);
+
+  // 空结果但候选集与上一序号完全不相交 → 是另一次决策
+  const nd = annotateSeqInFloor([
+    { kind: 'card_reward', floor: 16, roomId: 'BOSS', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: 'A' },
+    { kind: 'card_reward', floor: 16, roomId: 'BOSS', options: [{ key: 'C#0' }, { key: 'D#0' }], picked: null },
+  ]);
+  nc('空结果但候选集完全不相交 → 视为另一次决策', nd[0]._seq !== nd[1]._seq);
+
   // 吸收必须留痕
   const n3 = { kind: 'event', floor: 8, roomId: 'EV_D', options: [{ key: 'A#0' }, { key: 'B#0' }], picked: null };
   const n4 = { kind: 'event', floor: 8, roomId: 'EV_D', options: [{ key: 'A#0' }], picked: 'A' };
@@ -277,6 +302,7 @@ if (flags.has('--selftest')) {
       const norm = NORMALIZE ? normalizeDoc(doc) : null;
       const judged = norm ? norm.doc : doc;
       const ans = answerability(judged.choices || []);
+      annotateSeqInFloor(judged.choices || []);
       const v = auditRun(judged, path.basename(f));
       all.push(...v);
       perFile.push({
